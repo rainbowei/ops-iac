@@ -1,0 +1,156 @@
+// Bigdata Ansible pipeline (runs on Terraform runner, operates Ansible control host)
+//
+// Flow:
+// Jenkins -> SSH to Terraform runner -> (AWS CLI queries + scp key) -> SSH to bigdata-ansible01 -> run ansible ad-hoc ping
+//
+// Prerequisites:
+// - Jenkins global env: TERRAFORM_SERVER, TERRAFORM_BASE_PATH (same as other pipelines)
+// - Jenkins credential: terraform-server-ssh (SSH to Terraform runner)
+// - Terraform runner has AWS CLI creds and can reach prod-soso VPC via peering
+// - Terraform runner has the EC2 key at KEY_PATH (default /root/.ssh/terraform-test.pem)
+
+properties([
+  parameters([
+    [$class: 'ChoiceParameter',
+      name: 'ACTION',
+      choiceType: 'PT_SINGLE_SELECT',
+      description: '选择动作',
+      script: [$class: 'GroovyScript',
+        fallbackScript: [classpath: [], sandbox: true, script: 'return ["ping"]'],
+        script: [classpath: [], sandbox: true, script: '''
+          return ["push-key", "ping", "update-hosts-yml"]
+        ''']
+      ]
+    ],
+    string(name: 'REGION', defaultValue: 'ap-northeast-1', description: 'AWS Region'),
+    string(name: 'RUNNER_REPO_PATH', defaultValue: '/data/ops-iac', description: 'Terraform runner 上 ops-iac 仓库路径'),
+    string(name: 'KEY_PATH', defaultValue: '/root/.ssh/terraform-test.pem', description: 'Terraform runner 上用于登录目标机的 PEM 路径（会被复制到 Ansible 控制机）'),
+    string(name: 'ANSIBLE_TAG_NAME', defaultValue: 'prod-soso-bigdata-ansible01', description: 'Ansible 控制机 EC2 tag:Name'),
+    string(name: 'ANSIBLE_SSH_USER', defaultValue: 'ubuntu', description: '登录 Ansible 控制机的系统用户（Ubuntu AMI 一般为 ubuntu）'),
+    string(name: 'ANSIBLE_REPO_PATH', defaultValue: '/opt/tools/sosovalue-bigdata-ansible', description: 'Ansible 控制机上 sosovalue-bigdata-ansible 项目路径'),
+    string(name: 'TARGET_TAG_VALUES', defaultValue: 'aws-bd-hadoop-node-*,aws-bd-starrocks-node-*', description: '目标主机 tag:Name 过滤（逗号分隔）'),
+    string(name: 'HOSTS_ENV_IN', defaultValue: 'test', description: 'update-hosts-yml：输入模板环境（environments/<env>/hosts.yml）'),
+    string(name: 'HOSTS_ENV_OUT', defaultValue: 'prod-soso', description: 'update-hosts-yml：输出环境（environments/<env>/hosts.yml）'),
+    booleanParam(name: 'AUTO_APPROVE', defaultValue: false, description: '自动批准（跳过人工确认）'),
+    booleanParam(name: 'GIT_PULL', defaultValue: true, description: '在 Terraform runner 上先执行 git pull --rebase'),
+  ])
+])
+
+pipeline {
+  agent any
+
+  environment {
+    SSH_CREDENTIALS_ID = 'terraform-server-ssh'
+  }
+
+  stages {
+    stage('审批') {
+      when { expression { !params.AUTO_APPROVE } }
+      steps {
+        input message: "确认执行 Bigdata Ansible 动作?\n\nACTION: ${params.ACTION}\nRunner: ${env.TERRAFORM_SERVER}\nRegion: ${params.REGION}", ok: '✅ 确认执行'
+      }
+    }
+
+    stage('远程执行') {
+      steps {
+        script {
+          if (!env.TERRAFORM_SERVER) {
+            error "❌ 缺少全局环境变量 TERRAFORM_SERVER"
+          }
+
+          // Build remote bash script to run on Terraform runner
+          def gitPull = params.GIT_PULL ? "cd ${params.RUNNER_REPO_PATH} && git pull --rebase >/dev/null && " : "cd ${params.RUNNER_REPO_PATH} && "
+
+          def remoteScript = """
+            set -euo pipefail
+            ${gitPull} true
+
+            REGION="${params.REGION}"
+            KEY_PATH="${params.KEY_PATH}"
+            ANSIBLE_TAG_NAME="${params.ANSIBLE_TAG_NAME}"
+            ANSIBLE_SSH_USER="${params.ANSIBLE_SSH_USER}"
+            ANSIBLE_REPO_PATH="${params.ANSIBLE_REPO_PATH}"
+            TARGET_TAG_VALUES="${params.TARGET_TAG_VALUES}"
+            HOSTS_ENV_IN="${params.HOSTS_ENV_IN}"
+            HOSTS_ENV_OUT="${params.HOSTS_ENV_OUT}"
+
+            if [ ! -f "$KEY_PATH" ]; then
+              echo "[ERROR] key file not found on runner: $KEY_PATH" >&2
+              exit 2
+            fi
+
+            ANSIBLE_IP=$(aws ec2 describe-instances --region "$REGION" --output text \\
+              --filters "Name=instance-state-name,Values=running" "Name=tag:Name,Values=$ANSIBLE_TAG_NAME" \\
+              --query "Reservations[0].Instances[0].PrivateIpAddress")
+            if [ -z "$ANSIBLE_IP" ] || [ "$ANSIBLE_IP" = "None" ]; then
+              echo "[ERROR] cannot resolve ansible control host IP by tag:Name=$ANSIBLE_TAG_NAME" >&2
+              exit 3
+            fi
+
+            echo "[INFO] ansible host: $ANSIBLE_TAG_NAME -> $ANSIBLE_IP"
+
+            if [ "${params.ACTION}" = "update-hosts-yml" ]; then
+              echo "[INFO] updating hosts.yml on runner then copying to ansible host..."
+              python3 sosovalue-bigdata-ansible/tools/update_hosts_yml_ip_from_aws.py \\
+                --region "$REGION" \\
+                --env "$HOSTS_ENV_IN" \\
+                --out "environments/$HOSTS_ENV_OUT/hosts.yml" \\
+                --write
+
+              scp -o StrictHostKeyChecking=no -i "$KEY_PATH" \\
+                "sosovalue-bigdata-ansible/environments/$HOSTS_ENV_OUT/hosts.yml" \\
+                "$ANSIBLE_SSH_USER@$ANSIBLE_IP:$ANSIBLE_REPO_PATH/environments/$HOSTS_ENV_OUT/hosts.yml"
+            fi
+
+            if [ "${params.ACTION}" = "push-key" ] || [ "${params.ACTION}" = "ping" ]; then
+              echo "[INFO] copying pem to ansible control host and installing for ansible user..."
+              scp -o StrictHostKeyChecking=no -i "$KEY_PATH" "$KEY_PATH" "$ANSIBLE_SSH_USER@$ANSIBLE_IP:/tmp/terraform-test.pem"
+
+              ssh -o StrictHostKeyChecking=no -i "$KEY_PATH" "$ANSIBLE_SSH_USER@$ANSIBLE_IP" \\
+                "sudo install -d -m 700 -o ansible -g ansible /home/ansible/.ssh && \\
+                 sudo install -m 600 -o ansible -g ansible /tmp/terraform-test.pem /home/ansible/.ssh/terraform-test.pem"
+            fi
+
+            if [ "${params.ACTION}" = "ping" ]; then
+              echo "[INFO] resolving target IPs from AWS..."
+              IPS=$(aws ec2 describe-instances --region "$REGION" --output text \\
+                --filters "Name=instance-state-name,Values=running" "Name=tag:Name,Values=$TARGET_TAG_VALUES" \\
+                --query "Reservations[].Instances[].PrivateIpAddress")
+              if [ -z "$IPS" ]; then
+                echo "[ERROR] no target instances found by tag:Name=$TARGET_TAG_VALUES" >&2
+                exit 4
+              fi
+
+              # Build a one-time inventory list: ip1,ip2,ip3,
+              INV=$(echo "$IPS" | tr '\\t' ',' | sed 's/,$//')
+              echo "[INFO] target_ips=$INV"
+
+              ssh -o StrictHostKeyChecking=no -i "$KEY_PATH" "$ANSIBLE_SSH_USER@$ANSIBLE_IP" \\
+                "sudo -u ansible -H bash -lc ' \\
+                   set -euo pipefail; \\
+                   cd \"$ANSIBLE_REPO_PATH\"; \\
+                   export ANSIBLE_HOST_KEY_CHECKING=False; \\
+                   ansible all -i \"'$INV',\" -m ping -u ansible --private-key /home/ansible/.ssh/terraform-test.pem \\
+                 '"
+            fi
+
+            echo "[OK] done"
+          """.stripIndent().trim()
+
+          withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+            sh """
+              chmod 600 \${SSH_KEY}
+              ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} '${remoteScript.replace("'", "'\\''")}'
+            """
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    success { echo "✅ Bigdata Ansible ${params.ACTION} 成功" }
+    failure { echo "❌ Bigdata Ansible ${params.ACTION} 失败，请检查日志" }
+  }
+}
+

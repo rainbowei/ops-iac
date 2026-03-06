@@ -1,0 +1,38 @@
+---
+- name: 复制【STARROCKS】到【/tmp】目录
+  copy:
+    src: "{{ STARROCKS_TAR }}"
+    dest: /tmp/
+    mode: '0644'
+
+- name: 解压【STARROCKS】安装包
+  unarchive:
+    src: "/tmp/{{ STARROCKS_TAR }}"
+    dest: /opt/softs/
+    remote_src: yes
+    creates: "/opt/softs/{{ STARROCKS_DIR }}"  # 修改为解压后实际目录
+
+- name: 设置【STARROCKS】属主
+  file:
+    path: "/opt/softs/{{ STARROCKS_DIR }}"
+    state: directory
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+    recurse: yes
+
+- name: 创建【STARROCKS】软链接
+  file:
+    src: "/opt/softs/{{ STARROCKS_DIR }}"
+    dest: /opt/softs/starrocks
+    state: link
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+
+
+- name: 复制【STARROCKS】环境变量配置
+  copy:
+    src: starrocks.sh
+    dest: /etc/profile.d/starrocks.sh
+    mode: '0644'
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"

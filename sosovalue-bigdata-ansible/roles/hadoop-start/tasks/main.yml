@@ -1,0 +1,198 @@
+---
+- name: 检查【HADOOP】的【JournalNode】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.hdfs.qjournal.server.JournalNode | wc -l
+  register: journalnode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOURNALNODE]
+
+- name: 启动【HADOOP】的【JournalNode】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/hdfs --daemon start journalnode
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_JOURNALNODE]
+    - journalnode_process.stdout == '0'
+
+- name: 检查【HADOOP】的【NameNode】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.hdfs.server.namenode.NameNode | wc -l
+  register: namenode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+
+- name: 启动【HADOOP】的【NameNode】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/hdfs --daemon start namenode
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - namenode_process.stdout == '0'
+
+- name: 检查【HADOOP】的【ZKFC】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.hdfs.tools.DFSZKFailoverController | wc -l
+  register: zkfc_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+
+- name: 启动【HADOOP】的【ZKFC】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/hdfs --daemon start zkfc
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - zkfc_process.stdout == '0'
+
+- name: 检查【HADOOP】的【DataNode】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.hdfs.server.datanode.DataNode | wc -l
+  register: datanode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_DATANODE]
+
+- name: 启动【HADOOP】的【DataNode】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/hdfs --daemon start datanode
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_DATANODE]
+    - datanode_process.stdout == '0'
+
+- name: 检查【HADOOP】的【ResourceManager】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.resourcemanager.ResourceManager | wc -l
+  register: resourcemanager_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_RESOURCEMANAGER]
+
+- name: 启动【HADOOP】的【ResourceManager】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/yarn --daemon start resourcemanager
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_RESOURCEMANAGER]
+    - resourcemanager_process.stdout == '0'
+
+- name: 检查【HADOOP】的【NodeManager】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.nodemanager.NodeManager | wc -l
+  register: nodemanager_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_NODEMANAGER]
+
+- name: 启动【HADOOP】的【NodeManager】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/yarn --daemon start nodemanager
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_NODEMANAGER]
+    - nodemanager_process.stdout == '0'
+
+- name: 检查【HADOOP】的【TimelineReader】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.timelineservice.reader.TimelineReaderServer | wc -l
+  register: timelinereader_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+
+- name: 启动【HADOOP】的【TimelineReader】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/yarn --daemon start timelinereader
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+    - timelinereader_process.stdout == '0'
+
+- name: 检查【HADOOP】的【TimelineServer】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.applicationhistoryservice.ApplicationHistoryServer | wc -l
+  register: timelineserver_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+
+- name: 启动【HADOOP】的【TimelineServer】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/yarn --daemon start timelineserver
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+    - timelineserver_process.stdout == '0'
+
+- name: 检查【HADOOP】的【JobHistoryServer】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.mapreduce.v2.hs.JobHistoryServer | wc -l
+  register: historyserver_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+
+- name: 启动【HADOOP】的【JobHistoryServer】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/mapred --daemon start historyserver
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+    - historyserver_process.stdout == '0'

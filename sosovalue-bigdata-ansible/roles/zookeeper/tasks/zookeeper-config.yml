@@ -1,0 +1,96 @@
+---
+- name: 配置【ZOOKEEPER】的【/etc/hosts】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for zookeeper in groups['zookeeper'] %}
+      {{ hostvars[zookeeper].ansible_host }}	{{ zookeeper }}
+      {% endfor %}
+    marker_begin: "BEGIN ZOOKEEPER HOSTS"
+    marker_end: "END ZOOKEEPER HOSTS"
+    create: yes
+
+- name: 确保【ZOOKEEPER】用户 SSH 目录存在
+  ansible.builtin.file:
+    path: "/home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh"
+    state: directory
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    mode: '0700'
+
+# 为避免 prod 环境 vars 依赖 ansible-vault，这里在集群首节点生成一份 keypair 并分发到所有节点。
+- name: 生成【ZOOKEEPER】集群共享 SSH keypair（在首节点）
+  ansible.builtin.shell: |
+    set -euo pipefail
+    sudo -u {{ ZOOKEEPER_SYSTEM_USER }} bash -lc '
+      umask 077
+      if [ ! -f /home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh/id_rsa ]; then
+        ssh-keygen -t rsa -b 2048 -N "" -f /home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh/id_rsa
+      fi
+    '
+  args:
+    executable: /bin/bash
+  run_once: true
+  delegate_to: "{{ groups['zookeeper'][0] }}"
+
+- name: 读取【ZOOKEEPER】集群共享 SSH 私钥（从首节点）
+  ansible.builtin.slurp:
+    src: "/home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh/id_rsa"
+  register: zk_key_priv
+  run_once: true
+  delegate_to: "{{ groups['zookeeper'][0] }}"
+
+- name: 读取【ZOOKEEPER】集群共享 SSH 公钥（从首节点）
+  ansible.builtin.slurp:
+    src: "/home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh/id_rsa.pub"
+  register: zk_key_pub
+  run_once: true
+  delegate_to: "{{ groups['zookeeper'][0] }}"
+
+- name: 分发【ZOOKEEPER】集群共享 SSH 私钥到所有节点
+  ansible.builtin.copy:
+    dest: "/home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh/id_rsa"
+    content: "{{ zk_key_priv.content | b64decode }}"
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    mode: '0600'
+
+- name: 分发【ZOOKEEPER】集群共享 SSH 公钥到所有节点
+  ansible.builtin.copy:
+    dest: "/home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh/id_rsa.pub"
+    content: "{{ zk_key_pub.content | b64decode }}"
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    mode: '0644'
+
+- name: 配置【ZOOKEEPER】免密登录【/home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh/authorized_keys】
+  ansible.builtin.copy:
+    dest: "/home/{{ ZOOKEEPER_SYSTEM_USER }}/.ssh/authorized_keys"
+    content: "{{ zk_key_pub.content | b64decode | trim }}\n"
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    mode: '0600'
+
+- name: 配置【ZOOKEEPER】的【zoo.cfg】
+  template:
+    src: zoo.j2.cfg
+    dest: "{{ BASE }}/softs/zookeeper/conf/zoo.cfg"
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+
+- name: 配置【ZOOKEEPER】的【myid】
+  ansible.builtin.copy:
+    dest: "{{ BASE }}/data/zookeeper/myid"
+    content: "{{ hostvars[inventory_hostname]['myid'] }}"
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    mode: '0644'
+  when: hostvars[inventory_hostname]['myid'] is defined
+
+- name: 配置【ZOOKEEPER】的【log4j.properties】
+  template:
+    src: log4j.j2.properties
+    dest: "{{ BASE }}/softs/zookeeper/conf/log4j.properties"
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    mode: '0644'

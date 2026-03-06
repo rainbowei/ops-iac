@@ -1,0 +1,22 @@
+---
+- name: 目录【{{ BASE }}/logs/dolphin】检测
+  file:
+    path: "{{ BASE }}/logs/dolphin"
+    state: directory
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/data/dolphin】检测
+  file:
+    path: "{{ BASE }}/data/dolphin"
+    state: directory
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 安装【DOLPHIN】组件
+  include_tasks: dolphin.yml
+
+- name: 配置【DOLPHIN】组件
+  include_tasks: dolphin-config.yml

@@ -1,0 +1,30 @@
+# prod-ops Terragrunt 使用说明（bootstrap）
+
+## 1) 先创建远端 tfstate（S3 + DynamoDB Lock）
+
+说明：根 `shared-infa/terraform/terragrunt.hcl` 默认把 state 写到 S3：
+
+- bucket：`terraform-state-{account_name}-{aws_account_id}-{region}`（例如 `terraform-state-prod-ops-564814118950-ap-northeast-1`）
+- lock 表：`terraform-locks`
+
+因此首次使用前，需要先把这两样资源创建出来（否则 `terragrunt init` 会因为 bucket 不存在而失败）。
+
+在 `ap-northeast-1`：
+
+- 进入目录：`shared-infa/terraform/prod-ops/ap-northeast-1/bootstrap/state`
+- 执行：
+  - `terragrunt init`
+  - `terragrunt apply`
+
+该模块显式使用 **local backend**（本地 state），目的是避免 “bucket/table 还没创建导致 init 失败” 的鸡蛋问题。
+
+## 2) 后续正常使用（所有模块走 S3 backend）
+
+例如：
+
+- `shared-infa/terraform/prod-ops/ap-northeast-1/network/vpc`
+- `shared-infa/terraform/prod-ops/ap-northeast-1/devops-01/ec2/jenkins`
+
+执行：
+- `terragrunt plan`
+- `terragrunt apply`

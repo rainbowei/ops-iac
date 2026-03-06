@@ -1,0 +1,267 @@
+# ============================================================
+# Dify SQL Exporter - Kubernetes 部署配置
+# ============================================================
+#
+# 功能: 定期执行 SQL 查询，将结果暴露为 Prometheus 指标
+# 用途: 监控 Dify workflow_runs 失败次数，配合 n9e 告警
+#
+# 部署步骤:
+#   1. 修改 Secret 中的数据库连接串 (DSN)
+#   2. 修改 ConfigMap 中的 SQL 查询 (如需调整)
+#   3. kubectl apply -f deployment.yaml
+#   4. 确认 Prometheus 能抓到指标: curl <pod-ip>:9399/metrics
+#   5. 在 n9e 中配置告警规则
+#
+# Prometheus 指标示例:
+#   dify_workflow_fail_count{app_id="b0768f29-6083-4b81-94f5-e775098ab079",workflow_name="SocatisV2.2"} 5
+#
+# n9e 告警 PromQL 示例:
+#   dify_workflow_fail_count{app_id="b0768f29-6083-4b81-94f5-e775098ab079"} >= 3
+#
+# ============================================================
+
+---
+# Secret - PostgreSQL 连接串
+apiVersion: v1
+kind: Secret
+metadata:
+  name: dify-sql-exporter-secrets
+  namespace: n9e
+type: Opaque
+stringData:
+  # ⚠️ 请替换为实际的数据库连接信息
+  # 格式: postgresql://用户名:密码@主机:端口/数据库名?sslmode=disable
+  dsn: "postgresql://dify:5Y%23jCF%25h%26%21tn%40bQ%24@pc-0iw522p3k77777844.rwlb.japan.rds.aliyuncs.com:5432/dify?sslmode=disable"
+
+---
+# ConfigMap - sql_exporter 主配置
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dify-sql-exporter-config
+  namespace: n9e
+  labels:
+    app: dify-sql-exporter
+data:
+  sql_exporter.yml: |
+    global:
+      scrape_timeout: 10s
+      min_interval: 60s
+      max_connections: 3
+      max_idle_connections: 3
+
+    # collector 定义文件
+    collector_files:
+      - "/etc/sql_exporter/dify_workflow.collector.yml"
+
+    # DSN 通过环境变量 SQLEXPORTER_TARGET_DSN 注入
+    target:
+      data_source_name: 'env:SQLEXPORTER_TARGET_DSN'
+      collectors:
+        - dify_workflow
+
+  dify_workflow.collector.yml: |
+    collector_name: dify_workflow
+
+    metrics:
+      # 最近 10 分钟内指定 app 的 workflow 失败次数
+      # 固定标签: app_id, workflow_name
+      # 值:       fail_count (失败次数)
+      - metric_name: dify_workflow_fail_count
+        type: gauge
+        help: "Number of failed workflow runs in the recent 10 minutes"
+        static_labels:
+          app_id: "b0768f29-6083-4b81-94f5-e775098ab079"
+          workflow_name: "SocatisV2.2"
+          business: "prod-dify"
+        values:
+          - fail_count
+        query: |
+          SELECT
+            COUNT(*) AS fail_count
+          FROM
+            workflow_runs
+          WHERE
+            app_id = 'b0768f29-6083-4b81-94f5-e775098ab079'
+            AND status = 'failed'
+            AND created_at > NOW() - INTERVAL '10 minutes'
+
+      # 第二个工作流监控
+      - metric_name: dify_workflow_fail_count
+        type: gauge
+        help: "Number of failed workflow runs in the recent 10 minutes"
+        static_labels:
+          app_id: "f0912dbe-bc4f-4c6e-8e2a-4474f964cd3d"
+          workflow_name: "FeedsTaggingV2"
+          business: "prod-dify"
+        values:
+          - fail_count
+        query: |
+          SELECT
+            COUNT(*) AS fail_count
+          FROM
+            workflow_runs
+          WHERE
+            app_id = 'f0912dbe-bc4f-4c6e-8e2a-4474f964cd3d'
+            AND status = 'failed'
+            AND created_at > NOW() - INTERVAL '10 minutes'
+
+      # ============================================================
+      # 继续新增工作流，复制上方任意 metric 块，修改 static_labels 和 query 即可
+      # ============================================================
+
+---
+# Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dify-sql-exporter
+  namespace: n9e
+  labels:
+    app: dify-sql-exporter
+    app.kubernetes.io/name: dify-sql-exporter
+    app.kubernetes.io/component: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dify-sql-exporter
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: dify-sql-exporter
+        app.kubernetes.io/name: dify-sql-exporter
+      annotations:
+        # 让 Prometheus 自动发现并抓取
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9399"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: sql-exporter
+          # sql_exporter 官方镜像
+          image: burningalchemist/sql_exporter:0.16.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - "--config.file=/etc/sql_exporter/sql_exporter.yml"
+          ports:
+            - name: metrics
+              containerPort: 9399
+              protocol: TCP
+          env:
+            # 通过环境变量注入 DSN，避免明文写在配置文件
+            - name: SQLEXPORTER_TARGET_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: dify-sql-exporter-secrets
+                  key: dsn
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9399
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9399
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /etc/sql_exporter
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: dify-sql-exporter-config
+      # 镜像拉取密钥 (如需私有仓库代理)
+      # imagePullSecrets:
+      #   - name: regcred
+
+---
+# Service - 暴露 metrics 端口
+apiVersion: v1
+kind: Service
+metadata:
+  name: dify-sql-exporter
+  namespace: n9e
+  labels:
+    app: dify-sql-exporter
+  # 如果 Prometheus 使用 ServiceMonitor 自动发现
+  # 可以在这里加 label 让 Prometheus Operator 匹配
+spec:
+  selector:
+    app: dify-sql-exporter
+  ports:
+    - name: metrics
+      port: 9399
+      targetPort: 9399
+      protocol: TCP
+  type: ClusterIP
+
+---
+# ServiceMonitor - 让 Prometheus Operator 自动发现
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dify-sql-exporter
+  namespace: n9e
+  labels:
+    app: dify-sql-exporter
+spec:
+  selector:
+    matchLabels:
+      app: dify-sql-exporter
+  endpoints:
+    - port: metrics
+      interval: 60s
+      path: /metrics
+      scrapeTimeout: 10s
+  namespaceSelector:
+    matchNames:
+      - n9e
+
+---
+# RBAC - 允许 Prometheus 访问 n9e 命名空间的 endpoints/services/pods
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: prometheus-k8s-n9e
+  namespace: n9e
+rules:
+  - apiGroups: [""]
+    resources: ["services", "endpoints", "pods"]
+    verbs: ["get", "list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: prometheus-k8s-n9e
+  namespace: n9e
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: prometheus-k8s-n9e
+subjects:
+  - kind: ServiceAccount
+    name: prometheus-k8s
+    namespace: monitoring
+

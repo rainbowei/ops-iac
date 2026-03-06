@@ -1,0 +1,33 @@
+---
+- name: 目录【{{ BASE }}/softs/collector】检测
+  file:
+    path: "{{ BASE }}/softs/collector"
+    state: directory
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/logs/collector】检测
+  file:
+    path: "{{ BASE }}/logs/collector"
+    state: directory
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/data/collector】检测
+  file:
+    path: "{{ BASE }}/data/collector"
+    state: directory
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 配置【COLLECTOR】环境
+  include_tasks: collector-config.yml
+
+- name: 安装【DATAX】组件
+  include_tasks: datax.yml
+
+- name: 配置【DATAX】组件
+  include_tasks: datax-config.yml

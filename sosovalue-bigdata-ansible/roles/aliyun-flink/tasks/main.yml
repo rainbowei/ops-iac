@@ -1,0 +1,72 @@
+---
+- name: 目录【{{ BASE }}/logs/flink】检测
+  file:
+    path: "{{ BASE }}/logs/flink"
+    state: directory
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/softs/flink】检测
+  file:
+    path: "{{ BASE }}/softs/aliyun-flink-1.7.0/bin"
+    state: directory
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 创建【FLINK】软链接
+  file:
+    src: "{{ BASE }}/softs/aliyun-flink-1.7.0"
+    dest: "{{ BASE }}/softs/flink"
+    state: link
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+
+- name: 复制【FLINK】环境变量配置
+  template:
+    src: flink.j2.sh
+    dest: /etc/profile.d/flink.sh
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    mode: '0644'
+
+- name: 安装【FLINK】客户端工具依赖【python3-pip】
+  ansible.builtin.package:
+    name: python3-pip
+    state: present
+
+- name: 安装【FLINK】客户端工具依赖库
+  ansible.builtin.pip:
+    name:
+      - alibabacloud_ververica20220718==1.7.0
+      - pymongo
+      - mysql-connector-python
+      - redis-py-cluster
+      - confluent_kafka
+      - pymysql
+    executable: pip3
+
+- name: 复制【FLINK】客户端执行脚本
+  template:
+    src: bin/flink.j2
+    dest: "{{ BASE }}/softs/flink/bin/flink"
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 复制【FLINK】客户端提交脚本
+  copy:
+    src: bin/flink_submit.py
+    dest: "{{ BASE }}/softs/flink/bin/flink_submit.py"
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 复制【FLINK】客户端接口脚本
+  template:
+    src: bin/aliyun_flink.j2.py
+    dest: "{{ BASE }}/softs/flink/bin/aliyun_flink.py"
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    mode: '0775'

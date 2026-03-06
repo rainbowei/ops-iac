@@ -1,0 +1,190 @@
+// Bigdata (prod-soso / ap-northeast-1) pipeline:
+// - init ansible prerequisites (SG + IAM profile + ansible EC2)
+// - create/destroy 8 bigdata hosts (Hadoop5 + StarRocks3)
+//
+// It executes scripts on the Terraform runner via SSH:
+// - /data/ops-iac/scritps/bigdata_init_ansible_prod_soso_apne1.sh
+// - /data/ops-iac/scritps/bigdata_aws_hosts_prod_soso_apne1.sh
+
+properties([
+  parameters([
+    [$class: 'ChoiceParameter',
+      name: 'TASK',
+      choiceType: 'PT_SINGLE_SELECT',
+      description: '选择要执行的 bigdata 任务',
+      script: [$class: 'GroovyScript',
+        fallbackScript: [classpath: [], sandbox: true, script: 'return ["init-ansible"]'],
+        script: [classpath: [], sandbox: true, script: '''
+          return ["init-ansible", "aws-hosts-8", "full-setup-and-ping"]
+        ''']
+      ]
+    ],
+    [$class: 'ChoiceParameter',
+      name: 'ACTION',
+      choiceType: 'PT_SINGLE_SELECT',
+      description: '选择操作',
+      script: [$class: 'GroovyScript',
+        fallbackScript: [classpath: [], sandbox: true, script: 'return ["apply"]'],
+        script: [classpath: [], sandbox: true, script: '''
+          return ["apply", "destroy"]
+        ''']
+      ]
+    ],
+    booleanParam(name: 'AUTO_APPROVE', defaultValue: false, description: '自动批准（跳过人工确认）'),
+    booleanParam(name: 'GIT_PULL', defaultValue: true, description: '在 Terraform runner 上先执行 git pull --rebase'),
+    booleanParam(name: 'DESTROY_SECURITY_GROUPS', defaultValue: false, description: '仅在 TASK=aws-hosts-8 且 ACTION=destroy 时生效：同时销毁 bigdata SG（谨慎）'),
+    string(name: 'RUNNER_REPO_PATH', defaultValue: '/data/ops-iac', description: 'Terraform runner 上 ops-iac 仓库路径')
+    ,
+    // used by full-setup-and-ping
+    string(name: 'REGION', defaultValue: 'ap-northeast-1', description: 'AWS Region (full-setup-and-ping)'),
+    string(name: 'KEY_PATH', defaultValue: '/root/.ssh/terraform-test.pem', description: 'Terraform runner 上用于登录目标机的 PEM 路径（full-setup-and-ping）'),
+    string(name: 'ANSIBLE_TAG_NAME', defaultValue: 'prod-soso-bigdata-ansible01', description: 'Ansible 控制机 EC2 tag:Name（full-setup-and-ping）'),
+    string(name: 'ANSIBLE_SSH_USER', defaultValue: 'ubuntu', description: '登录 Ansible 控制机的系统用户（Ubuntu AMI 一般为 ubuntu）（full-setup-and-ping）'),
+    string(name: 'ANSIBLE_REPO_PATH', defaultValue: '/opt/tools/sosovalue-bigdata-ansible', description: 'Ansible 控制机上 sosovalue-bigdata-ansible 项目路径（full-setup-and-ping）'),
+    string(name: 'TARGET_TAG_VALUES', defaultValue: 'aws-bd-hadoop-node-*,aws-bd-starrocks-node-*', description: '目标主机 tag:Name 过滤（逗号分隔）（full-setup-and-ping）')
+  ])
+])
+
+pipeline {
+  agent any
+
+  environment {
+    SSH_CREDENTIALS_ID = 'terraform-server-ssh'
+  }
+
+  stages {
+    stage('参数预览') {
+      steps {
+        script {
+          echo """
+╔══════════════════════════════════════════════════════════════╗
+║                    Bigdata Pipeline 配置                      ║
+╠══════════════════════════════════════════════════════════════╣
+║ TASK:     ${params.TASK}
+║ ACTION:   ${params.ACTION}
+║ APPROVE:  ${params.AUTO_APPROVE}
+║ GIT_PULL: ${params.GIT_PULL}
+║ RUNNER:   ${env.TERRAFORM_SERVER}
+║ REPO:     ${params.RUNNER_REPO_PATH}
+╚══════════════════════════════════════════════════════════════╝
+"""
+          if (!env.TERRAFORM_SERVER) {
+            error "❌ 缺少全局环境变量 TERRAFORM_SERVER（请在 Jenkins 全局环境变量中配置）"
+          }
+        }
+      }
+    }
+
+    stage('审批') {
+      when {
+        expression { params.ACTION in ['apply','destroy'] && !params.AUTO_APPROVE }
+      }
+      steps {
+        script {
+          def actionText = params.ACTION == 'destroy' ? '⚠️ 销毁' : '应用'
+          input message: "确认执行 ${actionText} ?\n\nTASK: ${params.TASK}\nACTION: ${params.ACTION}\nRunner: ${env.TERRAFORM_SERVER}", ok: '✅ 确认执行'
+        }
+      }
+    }
+
+    stage('远程执行') {
+      steps {
+        script {
+          def cmd = ""
+          if (params.TASK == "init-ansible") {
+            cmd = "bash scritps/bigdata_init_ansible_prod_soso_apne1.sh"
+            if (params.ACTION == "destroy") {
+              cmd += " --destroy"
+            }
+          } else if (params.TASK == "aws-hosts-8") {
+            cmd = "bash scritps/bigdata_aws_hosts_prod_soso_apne1.sh"
+            if (params.ACTION == "destroy") {
+              cmd += " --destroy"
+              if (params.DESTROY_SECURITY_GROUPS) {
+                cmd += " --sg"
+              }
+            }
+          } else if (params.TASK == "full-setup-and-ping") {
+            if (params.ACTION != "apply") {
+              error "TASK=full-setup-and-ping 仅支持 ACTION=apply"
+            }
+            // run init + create 8 hosts + ping verification (all on runner)
+            cmd = """
+              set -euo pipefail
+              REGION="${params.REGION}"
+              KEY_PATH="${params.KEY_PATH}"
+              ANSIBLE_TAG_NAME="${params.ANSIBLE_TAG_NAME}"
+              ANSIBLE_SSH_USER="${params.ANSIBLE_SSH_USER}"
+              ANSIBLE_REPO_PATH="${params.ANSIBLE_REPO_PATH}"
+              TARGET_TAG_VALUES="${params.TARGET_TAG_VALUES}"
+
+              if [ ! -f "$KEY_PATH" ]; then
+                echo "[ERROR] key file not found on runner: $KEY_PATH" >&2
+                exit 2
+              fi
+
+              echo "[STEP] 1) init ansible prerequisites"
+              bash scritps/bigdata_init_ansible_prod_soso_apne1.sh
+
+              echo "[STEP] 2) create 8 hosts (hadoop5 + starrocks3)"
+              bash scritps/bigdata_aws_hosts_prod_soso_apne1.sh
+
+              echo "[STEP] 3) resolve ansible control host IP"
+              ANSIBLE_IP=$(aws ec2 describe-instances --region "$REGION" --output text \\
+                --filters "Name=instance-state-name,Values=running" "Name=tag:Name,Values=$ANSIBLE_TAG_NAME" \\
+                --query "Reservations[0].Instances[0].PrivateIpAddress")
+              if [ -z "$ANSIBLE_IP" ] || [ "$ANSIBLE_IP" = "None" ]; then
+                echo "[ERROR] cannot resolve ansible control host IP by tag:Name=$ANSIBLE_TAG_NAME" >&2
+                exit 3
+              fi
+              echo "[INFO] ansible host: $ANSIBLE_TAG_NAME -> $ANSIBLE_IP"
+
+              echo "[STEP] 4) push pem to ansible host and install for ansible user"
+              scp -o StrictHostKeyChecking=no -i "$KEY_PATH" "$KEY_PATH" "$ANSIBLE_SSH_USER@$ANSIBLE_IP:/tmp/terraform-test.pem"
+              ssh -o StrictHostKeyChecking=no -i "$KEY_PATH" "$ANSIBLE_SSH_USER@$ANSIBLE_IP" \\
+                "sudo install -d -m 700 -o ansible -g ansible /home/ansible/.ssh && \\
+                 sudo install -m 600 -o ansible -g ansible /tmp/terraform-test.pem /home/ansible/.ssh/terraform-test.pem"
+
+              echo "[STEP] 5) resolve target IPs and run ansible ping"
+              IPS=$(aws ec2 describe-instances --region "$REGION" --output text \\
+                --filters "Name=instance-state-name,Values=running" "Name=tag:Name,Values=$TARGET_TAG_VALUES" \\
+                --query "Reservations[].Instances[].PrivateIpAddress")
+              if [ -z "$IPS" ]; then
+                echo "[ERROR] no target instances found by tag:Name=$TARGET_TAG_VALUES" >&2
+                exit 4
+              fi
+              INV=$(echo "$IPS" | tr '\\t' ',' | sed 's/,$//')
+              echo "[INFO] target_ips=$INV"
+
+              ssh -o StrictHostKeyChecking=no -i "$KEY_PATH" "$ANSIBLE_SSH_USER@$ANSIBLE_IP" \\
+                "sudo -u ansible -H bash -lc ' \\
+                   set -euo pipefail; \\
+                   cd \"$ANSIBLE_REPO_PATH\"; \\
+                   export ANSIBLE_HOST_KEY_CHECKING=False; \\
+                   ansible all -i \"'$INV',\" -m ping -u ansible --private-key /home/ansible/.ssh/terraform-test.pem \\
+                 '"
+            """.stripIndent().trim()
+          } else {
+            error "unknown TASK: ${params.TASK}"
+          }
+
+          def pre = params.GIT_PULL ? "cd ${params.RUNNER_REPO_PATH} && git pull --rebase && " : "cd ${params.RUNNER_REPO_PATH} && "
+          def remote = "${pre}${cmd}"
+
+          withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+            sh """
+              chmod 600 \${SSH_KEY}
+              ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "${remote}"
+            """
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    success { echo "✅ Bigdata ${params.TASK} ${params.ACTION} 完成" }
+    failure { echo "❌ Bigdata ${params.TASK} ${params.ACTION} 失败，请看日志" }
+  }
+}
+

@@ -1,0 +1,53 @@
+---
+- name: 启动【KAFKA-CONNECT】集群
+  hosts: kafka
+  become: yes
+  serial: 1  # 逐台进行
+  tasks:
+    - name: 检查【Kafka-connect】进程
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep org.apache.kafka.connect.cli.ConnectDistributed | awk '{print $2}'
+        '
+      register: kafka_connect_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['kafka']
+
+    - name: 停止【Kafka-connect】服务
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          kill -9 {{ kafka_connect_process.stdout }}
+        '
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['kafka']
+        - (kafka_connect_process.stdout | default('0')) | trim != "0"
+
+    - name: 等待【Kafka-connect】停止
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep org.apache.kafka.connect.cli.ConnectDistributed | wc -l
+        '
+      register: kafka_connect_process
+      until: kafka_connect_process.stdout == '0'
+      retries: 5
+      delay: 3
+      when:
+        - inventory_hostname in groups['kafka']
+        - (kafka_connect_process.stdout | default('0')) | trim != "0"
+
+    - name: 启动【Kafka Connect】服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+        KAFKA_HOME: /opt/softs/kafka
+        KAFKA_LOG_DIR: /opt/logs/kafka
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/kafka.sh
+          cd /opt/softs/kafka/bin
+          nohup /opt/softs/kafka/bin/connect-distributed.sh /opt/softs/kafka/config/connect-distributed.properties > /opt/logs/kafka/kafka-connect.log 2>&1 &
+        '
+      when:
+        - inventory_hostname in groups['kafka']
+        - (kafka_connect_process.stdout | default('0')) | trim == "0"

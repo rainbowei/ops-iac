@@ -1,0 +1,89 @@
+---
+- name: 配置【KAFKA】的【/etc/hosts - ZooKeeper】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for zookeeper in groups['zookeeper'] %}
+      {{ hostvars[zookeeper].ansible_host }}	{{ zookeeper }}
+      {% endfor %}
+    marker_begin: "BEGIN ZOOKEEPER HOSTS"
+    marker_end: "END ZOOKEEPER HOSTS"
+    create: yes
+
+- name: 配置【KAFKA】的【/etc/hosts】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for kafka in groups['kafka'] %}
+      {{ hostvars[kafka].ansible_host }}	{{ kafka }}
+      {% endfor %}
+    marker_begin: "BEGIN KAFKA HOSTS"
+    marker_end: "END KAFKA HOSTS"
+    create: yes
+
+- name: 配置【KAFKA】免密登录【/home/{{ KAFKA_SYSTEM_USER }}/.ssh/authorized_keys】
+  lineinfile:
+    path: "/home/{{ KAFKA_SYSTEM_USER }}/.ssh/authorized_keys"
+    line: "{{ KAFKA_PUBLICKEY }}"
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+    create: yes
+
+- name: 检查【KAFKA】私钥【/home/{{ KAFKA_SYSTEM_USER }}/.ssh/id_rsa】
+  stat:
+    path: "/home/{{ KAFKA_SYSTEM_USER }}/.ssh/id_rsa"
+  register: key_stat
+
+- name: 配置【KAFKA】公钥【/home/{{ KAFKA_SYSTEM_USER }}/.ssh/id_rsa.pub】
+  ansible.builtin.copy:
+    dest: "/home/{{ KAFKA_SYSTEM_USER }}/.ssh/id_rsa.pub"
+    content: "{{ KAFKA_PUBLICKEY }}"
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+    mode: '0644'
+  when: not key_stat.stat.exists
+
+- name: 配置【KAFKA】私钥【/home/{{ KAFKA_SYSTEM_USER }}/.ssh/id_rsa】
+  ansible.builtin.copy:
+    dest: "/home/{{ KAFKA_SYSTEM_USER }}/.ssh/id_rsa"
+    content: |
+      {{ KAFKA_PRIVATEKEY | b64decode }}
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+    mode: '0600'
+  when: not key_stat.stat.exists
+
+- name: 配置【KAFKA】的【server.properties】
+  template:
+    src: server.j2.properties
+    dest: "{{ BASE }}/softs/kafka/config/server.properties"
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+  vars:
+    KAFKA_BROKER_ID: "{{ hostvars[inventory_hostname]['brokerId'] }}"
+    KAFKA_BROKER_HOST: "{{ hostvars[inventory_hostname]['ansible_host'] }}"
+  become: yes
+
+- name: 配置【KAFKA】的【connect-distributed.properties】
+  template:
+    src: connect-distributed.j2.properties
+    dest: "{{ BASE }}/softs/kafka/config/connect-distributed.properties"
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+  become: yes
+
+- name: 配置【KAFKA】的【connect-mirror-maker.properties】
+  template:
+    src: connect-mirror-maker.j2.properties
+    dest: "{{ BASE }}/softs/kafka/config/connect-mirror-maker.properties"
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+  become: yes
+
+- name: 配置【KAFKA】的【kafka-run-class.sh】
+  template:
+    src: kafka-run-class.j2.sh
+    dest: "{{ BASE }}/softs/kafka/bin/kafka-run-class.sh"
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+    mode: '0755'

@@ -1,0 +1,10 @@
+name_prefix       = "osl-vertical"
+identifier        = "oracle-rds"
+engine            = "oracle-se2"
+engine_version    = "19.0"
+family            = "oracle-se2-19"
+port              = "1521"
+allocated_storage = "30"
+subnet_ids        = ["subnet-id1", "subnet-id2"]
+instance_class    = "db.m5.large"
+license_model     = "licence-included"

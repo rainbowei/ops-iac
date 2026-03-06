@@ -1,0 +1,9 @@
+name_prefix       = "osl-vertical"
+identifier        = "aurora-postgres-rds"
+engine            = "aurora-postgresql"
+engine_version    = "13.4"
+family            = "aurora-postgresql13"
+port              = "5432"
+allocated_storage = "30"
+subnet_ids        = ["subnet-id1", "subnet-id2"]
+instance_class    = "db.r5.large"

@@ -1,0 +1,13 @@
+ARCH: amd64
+
+HADOOP_GROUP: 1
+# Minimal cluster: HBase (if used) should point to the same Hadoop cluster.
+HBASE_HADOOP_GROUP: 1
+
+# Note:
+# - prod 环境 vars 中的 *_PRIVATEKEY 使用了 ansible-vault 加密，会要求提供 vault password。
+# - 为了让 prod-soso 新环境“无 Vault 也能跑通”，Hadoop 角色会在集群首节点生成一份 keypair
+#   并分发到所有 hadoop-1 节点（用于 HA fencing sshfence）。
+# - 这里只需要定义一个占位变量，避免 playbook 回退加载 prod（Vault）变量文件。
+HADOOP_PUBLICKEY: "auto-generated-on-cluster"
+

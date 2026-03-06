@@ -1,0 +1,48 @@
+---
+- name: 初始【ZOOKEEPER】环境
+  hosts: zookeeper
+  become: yes
+  vars:
+    SYSTEM_GROUP: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    SYSTEM_USER: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    HOSTS_NAME: "zookeeper"
+  vars_files:
+    - "../../environments/all.yml"
+  pre_tasks:
+    - name: 加载【ZOOKEEPER】环境变量（优先使用 TARGET_ENV，不存在则回退到 prod）
+      ansible.builtin.include_vars:
+        file: "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/zookeeper.yml"
+      ignore_errors: yes
+    - name: "加载【ZOOKEEPER】环境变量（fallback: prod）"
+      ansible.builtin.include_vars:
+        file: "../../environments/prod/vars/zookeeper.yml"
+      when: ZOOKEEPER_PUBLICKEY is not defined
+    - name: 检查【{{ SYSTEM_USER }}】用户
+      command: getent passwd {{ SYSTEM_USER }}
+      register: user_check_result
+      ignore_errors: yes
+      failed_when: no
+    - name: 用户【{{ SYSTEM_USER }}】状态
+      set_fact:
+        user_check_exist: "{{ user_check_result.rc == 0 }}"
+  roles:
+    - role: "../../roles/user"
+      when: not user_check_exist
+    - "../../roles/common"
+
+- name: 安装【ZOOKEEPER】集群
+  hosts: zookeeper
+  become: yes
+  vars_files:
+    - "../../environments/all.yml"
+  pre_tasks:
+    - name: 加载【ZOOKEEPER】环境变量（优先使用 TARGET_ENV，不存在则回退到 prod）
+      ansible.builtin.include_vars:
+        file: "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/zookeeper.yml"
+      ignore_errors: yes
+    - name: "加载【ZOOKEEPER】环境变量（fallback: prod）"
+      ansible.builtin.include_vars:
+        file: "../../environments/prod/vars/zookeeper.yml"
+      when: ZOOKEEPER_PUBLICKEY is not defined
+  roles:
+    - "../../roles/zookeeper"

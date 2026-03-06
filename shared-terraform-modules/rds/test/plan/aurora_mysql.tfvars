@@ -1,0 +1,9 @@
+name_prefix       = "osl-vertical"
+identifier        = "aurora-mysql-rds"
+engine            = "aurora-mysql"
+engine_version    = "5.7.mysql_aurora.3.01.0"
+family            = "aurora-mysql5.7"
+port              = "3306"
+allocated_storage = "30"
+subnet_ids        = ["subnet-id1", "subnet-id2"]
+instance_class    = "db.r5.large"

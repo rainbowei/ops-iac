@@ -1,0 +1,95 @@
+---
+- name: 检查【HBASE】离线包是否存在（Ansible 控制机本地）
+  stat:
+    path: "{{ role_path }}/files/{{ HBASE_TAR }}"
+  register: hbase_tar_stat
+  delegate_to: localhost
+  run_once: true
+
+- name: 复制【HBASE】到【/tmp】目录 (离线包)
+  copy:
+    src: "{{ HBASE_TAR }}"
+    dest: /tmp/
+    mode: '0644'
+  when: hbase_tar_stat.stat.exists
+
+- name: 下载【HBASE】安装包 (在线下载)
+  ansible.builtin.get_url:
+    url: "{{ HBASE_DOWNLOAD_URL | default('https://archive.apache.org/dist/hbase/2.6.1/hbase-2.6.1-hadoop3-bin.tar.gz') }}"
+    dest: "/tmp/{{ HBASE_TAR }}"
+    mode: '0644'
+    timeout: 120
+  when: not hbase_tar_stat.stat.exists
+
+- name: 解压【HBASE】安装包
+  unarchive:
+    src: "/tmp/{{ HBASE_TAR }}"
+    dest: /opt/softs/
+    remote_src: yes
+    creates: "/opt/softs/{{ HBASE_DIR }}"  # 修改为解压后实际目录
+
+- name: 设置【HADOOP】属主
+  file:
+    path: "/opt/softs/{{ HBASE_DIR }}"
+    state: directory
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"
+    recurse: yes
+
+- name: 创建【HBASE】软链接
+  file:
+    src: "/opt/softs/{{ HBASE_DIR }}"
+    dest: /opt/softs/hbase
+    state: link
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"
+
+- name: 复制【HBASE】环境变量配置
+  copy:
+    src: hbase.sh
+    dest: /etc/profile.d/hbase.sh
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"
+    mode: '0644'
+
+- name: 配置【HBASE】的【hbase-site.j2.xml】
+  template:
+    src: hbase-site.j2.xml
+    dest: /opt/softs/hbase/conf/hbase-site.xml
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"
+
+- name: 配置【HBASE】的【regionservers.j2】
+  template:
+    src: regionservers.j2
+    dest: /opt/softs/hbase/conf/regionservers
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"
+
+- name: 配置【HBASE】的【conf/core-site.xml】
+  template:
+    src: ../../hadoop/templates/core-site.j2.xml
+    dest: /opt/softs/hbase/conf/core-site.xml
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"
+
+- name: 配置【HBASE】的【conf/hdfs-site.xml】
+  template:
+    src: ../../hadoop/templates/hdfs-site.j2.xml
+    dest: /opt/softs/hbase/conf/hdfs-site.xml
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"
+
+- name: 配置【HBASE】的【conf/mapred-site.xml】
+  template:
+    src: ../../hadoop/templates/mapred-site.j2.xml
+    dest: /opt/softs/hbase/conf/mapred-site.xml
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"
+
+- name: 配置【HBASE】的【conf/yarn-site.xml】
+  template:
+    src: ../../hadoop/templates/yarn-site.j2.xml
+    dest: /opt/softs/hbase/conf/yarn-site.xml
+    owner: "{{ HBASE_SYSTEM_USER }}"
+    group: "{{ HBASE_SYSTEM_GROUP }}"

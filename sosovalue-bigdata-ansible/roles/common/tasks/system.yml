@@ -1,0 +1,101 @@
+---
+- name: 【/etc/sysctl.conf】允许内核分配所有内存【vm.overcommit_memory=1】
+  lineinfile:
+    path: /etc/sysctl.conf
+    line: "vm.overcommit_memory=1"
+    create: yes
+
+- name: 【/etc/sysctl.conf】最大限度使用物理内存【vm.swappiness=0】
+  lineinfile:
+    path: /etc/sysctl.conf
+    line: "vm.swappiness=0"
+    create: yes
+
+- name: 【/etc/sysctl.conf】单进程最大内存映射区域数量【vm.max_map_count=262144】
+  lineinfile:
+    path: /etc/sysctl.conf
+    line: "vm.max_map_count=262144"
+    create: yes
+
+- name: 【/etc/sysctl.conf】连接请求监听队列最大数量【net.core.somaxconn=1024】
+  lineinfile:
+    path: /etc/sysctl.conf
+    line: "net.core.somaxconn=1024"
+    create: yes
+
+- name: 【/etc/sysctl.conf】全连接队列溢出时直接终止连接【net.ipv4.tcp_abort_on_overflow=1】
+  lineinfile:
+    path: /etc/sysctl.conf
+    line: "net.ipv4.tcp_abort_on_overflow=1"
+    create: yes
+
+- name: 重载【/etc/sysctl.conf】配置
+  ansible.builtin.shell:
+    cmd: sysctl -p
+  become: yes
+
+- name: 【临时】启用【madvise】大页
+  shell: "grep -q 'madvise' /sys/kernel/mm/transparent_hugepage/enabled || echo madvise | tee /sys/kernel/mm/transparent_hugepage/enabled"
+  changed_when: false
+
+- name: 【临时】启用【madvise】大页碎片整理
+  shell: "grep -q 'madvise' /sys/kernel/mm/transparent_hugepage/defrag || echo madvise | tee /sys/kernel/mm/transparent_hugepage/defrag"
+  changed_when: false
+
+- name: 【临时】禁用交换【swapoff -a】
+  command: swapoff -a
+  changed_when: false
+
+- name: 【/etc/rc.d/rc.local】启用【madvise】大页及碎片整理，禁用交换【swapoff】
+  blockinfile:
+    path: /etc/rc.d/rc.local
+    block: |
+      if test -f /sys/kernel/mm/transparent_hugepage/enabled; then
+         echo madvise > /sys/kernel/mm/transparent_hugepage/enabled
+      fi
+      if test -f /sys/kernel/mm/transparent_hugepage/defrag; then
+         echo madvise > /sys/kernel/mm/transparent_hugepage/defrag
+      fi
+      if [ -f /etc/fstab ]; then
+         sed -i '/swap/d' /etc/fstab
+      fi
+      swapoff -a
+    create: yes
+
+- name: 【/etc/rc.d/rc.local】允许可执行
+  file:
+    path: /etc/rc.d/rc.local
+    mode: '0755'
+
+- name: 【/etc/security/limits.conf】系统限制配置
+  blockinfile:
+    path: /etc/security/limits.conf
+    block: |
+      * soft nproc 65535
+      * hard nproc 65535
+      * soft nofile 655350
+      * hard nofile 655350
+      * soft stack unlimited
+      * hard stack unlimited
+      * hard memlock unlimited
+      * soft memlock unlimited
+    create: yes
+
+- name: 【/etc/security/limits.d/20-nproc.conf】系统限制配置
+  blockinfile:
+    path: /etc/security/limits.d/20-nproc.conf
+    block: |
+      *          soft    nproc     65535
+      root       soft    nproc     65535
+    create: yes
+
+- name: 【临时】禁用【SELinux】
+  command: setenforce 0
+  when: ansible_selinux.status == "enabled"
+
+- name: 【/etc/selinux/config】禁用【SELinux】
+  lineinfile:
+    path: /etc/selinux/config
+    regexp: '^SELINUX='
+    line: 'SELINUX=disabled'
+    create: yes

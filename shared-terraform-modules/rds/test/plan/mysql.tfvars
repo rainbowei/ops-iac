@@ -1,0 +1,9 @@
+name_prefix       = "osl-vertical"
+identifier        = "mysql-rds"
+engine            = "mysql"
+engine_version    = "8.0"
+family            = "mysql8.0"
+port              = "3306"
+allocated_storage = "30"
+subnet_ids        = ["subnet-id1", "subnet-id2"]
+instance_class    = "db.m5.large"

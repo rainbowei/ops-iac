@@ -1,0 +1,9 @@
+name_prefix       = "osl-vertical"
+identifier        = "postgres-rds"
+engine            = "postgres"
+engine_version    = "14.1-R1"
+family            = "postgres14"
+port              = "5432"
+allocated_storage = "30"
+subnet_ids        = ["subnet-id1", "subnet-id2"]
+instance_class    = "db.m5.large"

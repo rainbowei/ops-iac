@@ -1,0 +1,217 @@
+---
+- name: 检查【HADOOP】的【JobHistoryServer】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.mapreduce.v2.hs.JobHistoryServer | wc -l
+    '
+  register: historyserver_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+
+- name: 停止【HADOOP】的【JobHistoryServer】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/mapred --daemon stop historyserver
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+    - historyserver_process.stdout != '0'
+
+- name: 检查【HADOOP】的【TimelineServer】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.applicationhistoryservice.ApplicationHistoryServer | wc -l
+    '
+  register: timelineserver_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+
+- name: 停止【HADOOP】的【TimelineServer】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/yarn --daemon stop timelineserver
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+    - timelineserver_process.stdout != '0'
+
+
+- name: 检查【HADOOP】的【TimelineReader】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.timelineservice.reader.TimelineReaderServer | wc -l
+    '
+  register: timelinereader_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+
+- name: 停止【HADOOP】的【TimelineReader】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/yarn --daemon stop timelinereader
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_JOBHISTORY]
+    - timelinereader_process.stdout != '0'
+
+- name: 检查【HADOOP】的【NodeManager】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.nodemanager.NodeManager | wc -l
+    '
+  register: nodemanager_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_NODEMANAGER]
+
+- name: 停止【HADOOP】的【NodeManager】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/yarn --daemon stop nodemanager
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_NODEMANAGER]
+    - nodemanager_process.stdout != '0'
+
+- name: 检查【HADOOP】的【ResourceManager】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.resourcemanager.ResourceManager | wc -l
+    '
+  register: resourcemanager_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_RESOURCEMANAGER]
+
+- name: 停止【HADOOP】的【ResourceManager】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/yarn --daemon stop resourcemanager
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_RESOURCEMANAGER]
+    - resourcemanager_process.stdout != '0'
+
+- name: 检查【HADOOP】的【DataNode】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.hdfs.server.datanode.DataNode | wc -l
+    '
+  register: datanode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_DATANODE]
+
+- name: 停止【HADOOP】的【DataNode】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/hdfs --daemon stop datanode
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_DATANODE]
+    - datanode_process.stdout != '0'
+
+- name: 检查【HADOOP】的【ZKFC】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.hdfs.tools.DFSZKFailoverController | wc -l
+    '
+  register: zkfc_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+
+- name: 停止【HADOOP】的【ZKFC】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/hdfs --daemon stop zkfc
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - zkfc_process.stdout != '0'
+
+- name: 检查【HADOOP】的【NameNode】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.hdfs.server.namenode.NameNode | wc -l
+    '
+  register: namenode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+
+- name: 停止【HADOOP】的【NameNode】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/hdfs --daemon stop namenode
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - namenode_process.stdout != '0'
+
+- name: 检查【HADOOP】的【JournalNode】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.hdfs.qjournal.server.JournalNode | wc -l
+    '
+  register: journalnode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOURNALNODE]
+
+- name: 停止【HADOOP】的【JournalNode】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      /opt/softs/hadoop/bin/hdfs --daemon stop journalnode
+    '
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_JOURNALNODE]
+    - journalnode_process.stdout != '0'

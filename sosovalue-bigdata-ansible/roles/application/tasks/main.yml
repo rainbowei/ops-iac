@@ -1,0 +1,33 @@
+---
+- name: 目录【{{ BASE }}/softs/application】检测
+  file:
+    path: "{{ BASE }}/softs/application"
+    state: directory
+    owner: "{{ BIGDATA_SYSTEM_GROUP }}"
+    group: "{{ BIGDATA_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/logs/application】检测
+  file:
+    path: "{{ BASE }}/logs/application"
+    state: directory
+    owner: "{{ BIGDATA_SYSTEM_GROUP }}"
+    group: "{{ BIGDATA_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/data/application】检测
+  file:
+    path: "{{ BASE }}/data/application"
+    state: directory
+    owner: "{{ BIGDATA_SYSTEM_GROUP }}"
+    group: "{{ BIGDATA_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 部署【{{ BASE }}/softs/application】应用
+  copy:
+    src: "{{ item }}"
+    dest: "{{ BASE }}/softs/application/{{ item }}"
+    owner: "{{ BIGDATA_SYSTEM_GROUP }}"
+    group: "{{ BIGDATA_SYSTEM_GROUP }}"
+    mode: '0644'
+  loop: "{{ APPLICATIONS }}"

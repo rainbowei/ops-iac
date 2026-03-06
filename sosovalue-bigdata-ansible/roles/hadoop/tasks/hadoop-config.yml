@@ -1,0 +1,262 @@
+---
+- name: 配置【HADOOP】的【/etc/hosts - ZooKeeper】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for zookeeper in groups['zookeeper'] %}
+      {{ hostvars[zookeeper].ansible_host }}	{{ zookeeper }}
+      {% endfor %}
+    marker_begin: "BEGIN ZOOKEEPER HOSTS"
+    marker_end: "END ZOOKEEPER HOSTS"
+    create: yes
+
+- name: 配置【HADOOP】的【/etc/hosts - Hadoop】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for hadoop in groups[HADOOP_NODE] %}
+      {{ hostvars[hadoop].ansible_host }}	{{ hadoop }}
+      {% endfor %}
+    marker_begin: "BEGIN HADOOP[{{ HADOOP_NODE }}] HOSTS"
+    marker_end: "END HADOOP[{{ HADOOP_NODE }}] HOSTS"
+    create: yes
+
+- name: 确保【HADOOP】用户 SSH 目录存在
+  ansible.builtin.file:
+    path: "/home/{{ HADOOP_SYSTEM_USER }}/.ssh"
+    state: directory
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+    mode: '0700'
+
+# Hadoop HA fencing 使用 sshfence，需要在所有 hadoop 节点上有同一份私钥。
+# 为避免 prod 环境 vars 依赖 ansible-vault，这里在集群首节点生成一份 keypair 并分发到所有节点。
+- name: 生成【HADOOP】集群共享 SSH keypair（在首节点）
+  ansible.builtin.shell: |
+    set -euo pipefail
+    sudo -u {{ HADOOP_SYSTEM_USER }} bash -lc '
+      umask 077
+      if [ ! -f /home/{{ HADOOP_SYSTEM_USER }}/.ssh/id_rsa ]; then
+        ssh-keygen -t rsa -b 2048 -N "" -f /home/{{ HADOOP_SYSTEM_USER }}/.ssh/id_rsa
+      fi
+    '
+  args:
+    executable: /bin/bash
+  run_once: true
+  delegate_to: "{{ groups[HADOOP_NODE][0] }}"
+
+- name: 读取【HADOOP】集群共享 SSH 私钥（从首节点）
+  ansible.builtin.slurp:
+    src: "/home/{{ HADOOP_SYSTEM_USER }}/.ssh/id_rsa"
+  register: hd_key_priv
+  run_once: true
+  delegate_to: "{{ groups[HADOOP_NODE][0] }}"
+
+- name: 读取【HADOOP】集群共享 SSH 公钥（从首节点）
+  ansible.builtin.slurp:
+    src: "/home/{{ HADOOP_SYSTEM_USER }}/.ssh/id_rsa.pub"
+  register: hd_key_pub
+  run_once: true
+  delegate_to: "{{ groups[HADOOP_NODE][0] }}"
+
+- name: 分发【HADOOP】集群共享 SSH 私钥到所有节点
+  ansible.builtin.copy:
+    dest: "/home/{{ HADOOP_SYSTEM_USER }}/.ssh/id_rsa"
+    content: "{{ hd_key_priv.content | b64decode }}"
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+    mode: '0600'
+
+- name: 分发【HADOOP】集群共享 SSH 公钥到所有节点
+  ansible.builtin.copy:
+    dest: "/home/{{ HADOOP_SYSTEM_USER }}/.ssh/id_rsa.pub"
+    content: "{{ hd_key_pub.content | b64decode }}"
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+    mode: '0644'
+
+- name: 配置【HADOOP】免密登录【/home/{{ HADOOP_SYSTEM_USER }}/.ssh/authorized_keys】
+  ansible.builtin.copy:
+    dest: "/home/{{ HADOOP_SYSTEM_USER }}/.ssh/authorized_keys"
+    content: "{{ hd_key_pub.content | b64decode | trim }}\n"
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+    mode: '0600'
+
+- name: 配置【HADOOP】的【yarn-env.sh】
+  template:
+    src: yarn-env.j2.sh
+    dest: /opt/softs/hadoop/etc/hadoop/yarn-env.sh
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+
+- name: 配置【HADOOP】的【core-site.xml】
+  template:
+    src: core-site.j2.xml
+    dest: /opt/softs/hadoop/etc/hadoop/core-site.xml
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+
+- name: 配置【HADOOP】的【hdfs-site.xml】
+  template:
+    src: hdfs-site.j2.xml
+    dest: /opt/softs/hadoop/etc/hadoop/hdfs-site.xml
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+
+- name: 配置【HADOOP】的【mapred-site.xml】
+  template:
+    src: mapred-site.j2.xml
+    dest: /opt/softs/hadoop/etc/hadoop/mapred-site.xml
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+
+- name: 配置【HADOOP】的【yarn-site.xml】
+  template:
+    src: yarn-site.j2.xml
+    dest: /opt/softs/hadoop/etc/hadoop/yarn-site.xml
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+
+- name: 配置【HADOOP】的【capacity-scheduler.xml】
+  template:
+    src: capacity-scheduler.j2.xml
+    dest: /opt/softs/hadoop/etc/hadoop/capacity-scheduler.xml
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+
+- name: 配置【HADOOP】的【hbase-site.xml】
+  template:
+    src: ../../hbase/templates/hbase-site.j2.xml
+    dest: /opt/softs/hadoop/etc/hadoop/hbase-site.xml
+    owner: "{{ HADOOP_SYSTEM_USER }}"
+    group: "{{ HADOOP_SYSTEM_GROUP }}"
+  vars:
+    # HBase may point to another Hadoop group (HBASE_HADOOP_GROUP). If that group
+    # doesn't exist in inventory (e.g. minimal env), fall back to current cluster.
+    HADOOP_HDFS_HA: "{{ (groups.get('namenode-' + (HBASE_HADOOP_GROUP | string), groups[HADOOP_NAMENODE])) | map('regex_replace', '^', '') | join(':8020,') }}:8020"
+
+- name: 检查【HADOOP】的【JournalNode】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.hdfs.qjournal.server.JournalNode | wc -l
+    '
+  register: journalnode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_JOURNALNODE]
+
+- name: 启动【HADOOP】的【JournalNode】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      /opt/softs/hadoop/bin/hdfs --daemon start journalnode
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_JOURNALNODE]
+    - journalnode_process.stdout == '0'
+
+- name: 检测【HADOOP】的【NameNode】格式化状态
+  stat:
+    path: "/opt/data/hadoop/name/current/VERSION"
+  register: format_check
+  changed_when: false
+  when:
+    - inventory_hostname == groups[HADOOP_NAMENODE][0]
+
+- name: 执行【HADOOP】的【NameNode】格式化操作
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      /opt/softs/hadoop/bin/hdfs namenode -format -force -nonInteractive
+    '
+  args:
+    creates: "/opt/data/hadoop/name/current/VERSION"
+  register: format_result
+  failed_when:
+    - format_result.rc != 0
+    - "'Re-formatting' not in format_result.stderr"
+  when:
+    - inventory_hostname == groups[HADOOP_NAMENODE][0]
+    - not format_check.stat.exists
+
+- name: 检查【HADOOP】的【ZKFC】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.hdfs.tools.DFSZKFailoverController | wc -l
+    '
+  register: zkfc_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname == groups[HADOOP_NAMENODE][0]
+
+- name: 执行【HADOOP】的【ZKFC】格式化操作
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      /opt/softs/hadoop/bin/hdfs zkfc -formatZK -force -nonInteractive
+    '
+  register: zkfc_result
+  failed_when:
+    - zkfc_result.rc != 0
+  when:
+    - inventory_hostname == groups[HADOOP_NAMENODE][0]
+    - zkfc_process.stdout == '0'
+
+- name: 检查【HADOOP】的【NameNode - Master】进程
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      ps aux | grep -v grep | grep org.apache.hadoop.hdfs.server.namenode.NameNode | wc -l
+    '
+  register: namenode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname == groups[HADOOP_NAMENODE][0]
+
+- name: 启动【HADOOP】的【NameNode - Master】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      /opt/softs/hadoop/bin/hdfs --daemon start namenode
+    '
+  when:
+    - inventory_hostname == groups[HADOOP_NAMENODE][0]
+    - namenode_process.stdout == '0'
+
+- name: 检测【HADOOP】的【NameNode - bootstrapStandby】状态
+  stat:
+    path: "/opt/data/hadoop/name/current/VERSION"
+  register: bootstrap_check
+  changed_when: false
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - inventory_hostname != groups[HADOOP_NAMENODE][0]
+
+- name: 执行【HADOOP】的【NameNode - bootstrapStandby】同步
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      /opt/softs/hadoop/bin/hdfs namenode -bootstrapStandby
+    '
+  register: bootstrap_result
+  failed_when:
+    - bootstrap_result.rc != 0
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - inventory_hostname != groups[HADOOP_NAMENODE][0]
+    - not bootstrap_check.stat.exists

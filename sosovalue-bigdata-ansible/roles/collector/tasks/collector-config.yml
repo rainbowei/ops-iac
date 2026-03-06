@@ -1,0 +1,152 @@
+---
+- name: 配置【COLLECTOR】的【/etc/hosts】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for collector in groups['collector'] %}
+      {{ hostvars[collector].ansible_host }}	{{ collector }}
+      {% endfor %}
+    marker_begin: "BEGIN COLLECTOR HOSTS"
+    marker_end: "END COLLECTOR HOSTS"
+    create: yes
+
+- name: 配置【COLLECTOR】免密登录【/home/{{ COLLECTOR_SYSTEM_USER }}/.ssh/authorized_keys】
+  lineinfile:
+    path: /home/{{ COLLECTOR_SYSTEM_USER }}/.ssh/authorized_keys
+    line: "{{ COLLECTOR_PUBLICKEY }}"
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+    create: yes
+
+- name: 检查【COLLECTOR】私钥【/home/{{ COLLECTOR_SYSTEM_USER }}/.ssh/id_rsa】
+  stat:
+    path: /home/{{ COLLECTOR_SYSTEM_USER }}/.ssh/id_rsa
+  register: key_stat
+
+- name: 配置【COLLECTOR】公钥【/home/{{ COLLECTOR_SYSTEM_USER }}/.ssh/id_rsa.pub】
+  ansible.builtin.copy:
+    dest: /home/{{ COLLECTOR_SYSTEM_USER }}/.ssh/id_rsa.pub
+    content: "{{ COLLECTOR_PUBLICKEY }}"
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+    mode: '0644'
+  when: (inventory_hostname in groups['collector-master']) or (not key_stat.stat.exists)
+
+- name: 配置【COLLECTOR】私钥【/home/{{ COLLECTOR_SYSTEM_USER }}/.ssh/id_rsa】
+  ansible.builtin.copy:
+    dest: /home/{{ COLLECTOR_SYSTEM_USER }}/.ssh/id_rsa
+    content: |
+      {{ COLLECTOR_PRIVATEKEY | b64decode }}
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+    mode: '0600'
+  when: (inventory_hostname in groups['collector-master']) or (not key_stat.stat.exists)
+
+- name: 检查【COLLECTOR】的【conf/hadoop】目录
+  file:
+    path: "{{ BASE }}/softs/collector/conf/hadoop{{ '-' + (item | string) if item else '' }}"
+    state: directory
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+    mode: '0755'
+  loop: "{{ COLLECTOR_HADOOP_GROUP | default([0]) }}"
+  when: (COLLECTOR_HADOOP_GROUP | default([0])) | length > 0
+
+- name: 配置【COLLECTOR】的【conf/core-site.xml】
+  template:
+    src: ../../hadoop/templates/core-site.j2.xml
+    dest: "{{ BASE }}/softs/collector/conf/hadoop{{ '-' + (item | string) if item else '' }}/core-site.xml"
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+  loop: "{{ COLLECTOR_HADOOP_GROUP | default([0]) }}"
+  loop_control:
+    loop_var: item
+  vars:
+    HADOOP_HDFS_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-hdfs-ha"
+    HADOOP_YARN_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-yarn-ha"
+    HADOOP_NAMENODE: "{{ 'namenode-' + (item | string) if item else 'namenode' }}"
+    HADOOP_JOURNALNODE: "{{ 'journalnode-' + (item | string) if item else 'journalnode' }}"
+    HADOOP_DATANODE: "{{ 'datanode-' + (item | string) if item else 'datanode' }}"
+    HADOOP_RESOURCEMANAGER: "{{ 'resourcemanager-' + (item | string) if item else 'resourcemanager' }}"
+    HADOOP_NODEMANAGER: "{{ 'nodemanager-' + (item | string) if item else 'nodemanager' }}"
+    HADOOP_JOBHISTORY: "{{ 'jobhistory-' + (item | string) if item else 'jobhistory' }}"
+    HADOOP_NODE: "{{ 'hadoop-' + (item | string) if item else 'hadoop' }}"
+  when: (COLLECTOR_HADOOP_GROUP | default([0])) | length > 0  # 只有在 COLLECTOR_HADOOP_GROUP 不为空时才循环
+
+- name: 配置【COLLECTOR】的【conf/hdfs-site.xml】
+  template:
+    src: ../../hadoop/templates/hdfs-site.j2.xml
+    dest: "{{ BASE }}/softs/collector/conf/hadoop{{ '-' + (item | string) if item else '' }}/hdfs-site.xml"
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+  loop: "{{ COLLECTOR_HADOOP_GROUP | default([0]) }}"
+  loop_control:
+    loop_var: item
+  vars:
+    HADOOP_HDFS_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-hdfs-ha"
+    HADOOP_YARN_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-yarn-ha"
+    HADOOP_NAMENODE: "{{ 'namenode-' + (item | string) if item else 'namenode' }}"
+    HADOOP_JOURNALNODE: "{{ 'journalnode-' + (item | string) if item else 'journalnode' }}"
+    HADOOP_DATANODE: "{{ 'datanode-' + (item | string) if item else 'datanode' }}"
+    HADOOP_RESOURCEMANAGER: "{{ 'resourcemanager-' + (item | string) if item else 'resourcemanager' }}"
+    HADOOP_NODEMANAGER: "{{ 'nodemanager-' + (item | string) if item else 'nodemanager' }}"
+    HADOOP_JOBHISTORY: "{{ 'jobhistory-' + (item | string) if item else 'jobhistory' }}"
+    HADOOP_NODE: "{{ 'hadoop-' + (item | string) if item else 'hadoop' }}"
+  when: (COLLECTOR_HADOOP_GROUP | default([0])) | length > 0  # 只有在 COLLECTOR_HADOOP_GROUP 不为空时才循环
+
+- name: 配置【COLLECTOR】的【conf/mapred-site.xml】
+  template:
+    src: ../../hadoop/templates/mapred-site.j2.xml
+    dest: "{{ BASE }}/softs/collector/conf/hadoop{{ '-' + (item | string) if item else '' }}/mapred-site.xml"
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+  loop: "{{ COLLECTOR_HADOOP_GROUP | default([0]) }}"
+  loop_control:
+    loop_var: item
+  vars:
+    HADOOP_HDFS_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-hdfs-ha"
+    HADOOP_YARN_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-yarn-ha"
+    HADOOP_NAMENODE: "{{ 'namenode-' + (item | string) if item else 'namenode' }}"
+    HADOOP_JOURNALNODE: "{{ 'journalnode-' + (item | string) if item else 'journalnode' }}"
+    HADOOP_DATANODE: "{{ 'datanode-' + (item | string) if item else 'datanode' }}"
+    HADOOP_RESOURCEMANAGER: "{{ 'resourcemanager-' + (item | string) if item else 'resourcemanager' }}"
+    HADOOP_NODEMANAGER: "{{ 'nodemanager-' + (item | string) if item else 'nodemanager' }}"
+    HADOOP_JOBHISTORY: "{{ 'jobhistory-' + (item | string) if item else 'jobhistory' }}"
+    HADOOP_NODE: "{{ 'hadoop-' + (item | string) if item else 'hadoop' }}"
+  when: (COLLECTOR_HADOOP_GROUP | default([0])) | length > 0  # 只有在 COLLECTOR_HADOOP_GROUP 不为空时才循环
+
+- name: 配置【COLLECTOR】的【conf/yarn-site.xml】
+  template:
+    src: ../../hadoop/templates/yarn-site.j2.xml
+    dest: "{{ BASE }}/softs/collector/conf/hadoop{{ '-' + (item | string) if item else '' }}/yarn-site.xml"
+    owner: "{{ COLLECTOR_SYSTEM_USER }}"
+    group: "{{ COLLECTOR_SYSTEM_GROUP }}"
+  loop: "{{ COLLECTOR_HADOOP_GROUP | default([0]) }}"
+  loop_control:
+    loop_var: item
+  vars:
+    HADOOP_HDFS_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-hdfs-ha"
+    HADOOP_YARN_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-yarn-ha"
+    HADOOP_NAMENODE: "{{ 'namenode-' + (item | string) if item else 'namenode' }}"
+    HADOOP_JOURNALNODE: "{{ 'journalnode-' + (item | string) if item else 'journalnode' }}"
+    HADOOP_DATANODE: "{{ 'datanode-' + (item | string) if item else 'datanode' }}"
+    HADOOP_RESOURCEMANAGER: "{{ 'resourcemanager-' + (item | string) if item else 'resourcemanager' }}"
+    HADOOP_NODEMANAGER: "{{ 'nodemanager-' + (item | string) if item else 'nodemanager' }}"
+    HADOOP_JOBHISTORY: "{{ 'jobhistory-' + (item | string) if item else 'jobhistory' }}"
+    HADOOP_NODE: "{{ 'hadoop-' + (item | string) if item else 'hadoop' }}"
+  when: (COLLECTOR_HADOOP_GROUP | default([0])) | length > 0  # 只有在 COLLECTOR_HADOOP_GROUP 不为空时才循环
+
+- name: 设置【COLLECTOR】的【MariaDB】客户端包名（自动适配操作系统）
+  set_fact:
+    mariadb_client_pkg: >-
+      {{ 'mariadb' if ansible_facts['os_family'] == 'RedHat' else
+         'mariadb-client' if ansible_facts['os_family'] == 'Debian' else
+         'mariadb' }}
+  when: inventory_hostname in groups['collector-master']
+
+- name: 安装【COLLECTOR】的【MariaDB】客户端工具（自动适配操作系统）
+  become: yes
+  package:
+    name: "{{ mariadb_client_pkg }}"
+    state: present
+  when: inventory_hostname in groups['collector-master']

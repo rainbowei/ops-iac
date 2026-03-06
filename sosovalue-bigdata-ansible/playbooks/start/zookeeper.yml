@@ -1,0 +1,36 @@
+---
+- name: 启动【ZOOKEEPER】集群
+  hosts: zookeeper
+  vars_files:
+    - "../../environments/all.yml"
+  pre_tasks:
+    - name: 加载【ZOOKEEPER】环境变量（优先使用 TARGET_ENV，不存在则回退到 prod）
+      ansible.builtin.include_vars:
+        file: "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/zookeeper.yml"
+      ignore_errors: yes
+    - name: "加载【ZOOKEEPER】环境变量（fallback: prod）"
+      ansible.builtin.include_vars:
+        file: "../../environments/prod/vars/zookeeper.yml"
+      when: ZOOKEEPER_PUBLICKEY is not defined
+  tasks:
+    - name: 检查【Zookeeper】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.zookeeper.server.quorum.QuorumPeerMain | wc -l
+      register: zookeeper_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['zookeeper']
+
+    - name: 启动【ZooKeeper】服务
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/java"
+        ZOO_LOG_DIR: "{{ BASE }}/logs/zookeeper"
+      args:
+        chdir: "{{ BASE }}/softs/zookeeper/bin"
+      shell: |
+        sudo su - {{ ZOOKEEPER_SYSTEM_USER }} bash -c '
+          {{ BASE }}/softs/zookeeper/bin/zkServer.sh start
+        '
+      when:
+        - inventory_hostname in groups['zookeeper']
+        - zookeeper_process.stdout == '0'

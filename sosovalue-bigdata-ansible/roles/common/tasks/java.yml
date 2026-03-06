@@ -1,0 +1,50 @@
+---
+- name: 复制【JDK】到【/tmp】目录
+  copy:
+    src: "{{ JAVA_TAR }}"
+    dest: /tmp/
+    mode: '0644'
+
+- name: 解压【JDK】安装包
+  unarchive:
+    src: "/tmp/{{ JAVA_TAR }}"
+    dest: "{{ BASE }}/softs/"
+    remote_src: yes
+    creates: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+
+- name: 设置【JDK】属主
+  file:
+    path: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+    state: directory
+    group: "{{ SYSTEM_GROUP }}"
+    recurse: yes
+
+- name: 创建【JDK】软链接
+  file:
+    src: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+    dest: "{{ BASE }}/softs/java"
+    state: link
+    group: "{{ SYSTEM_GROUP }}"
+  when: JAVA_LINK is not defined or JAVA_LINK == 1
+
+- name: 目录【{{ BASE }}/tools/drivers】检测
+  file:
+    path: "{{ BASE }}/tools/drivers"
+    state: directory
+    group: "{{ SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 复制【{{ BASE }}/tools/drivers】库
+  copy:
+    src: drivers
+    dest: "{{ BASE }}/tools/"
+    group: "{{ SYSTEM_GROUP }}"
+    mode: '0775'
+    directory_mode: 'yes'
+  become: yes
+
+- name: 复制【JDK】环境变量配置
+  template:
+    src: java.j2.sh
+    dest: /etc/profile.d/0-java.sh
+  become: yes

@@ -1,0 +1,13 @@
+version: "3.3"
+services:
+  worker:
+    image: crawlabteam/crawlab
+    container_name: crawlab_worker
+    restart: always
+    environment:
+      CRAWLAB_NODE_MASTER: "N"
+      CRAWLAB_GRPC_ADDRESS: "${crawler_master_private_ip}:9666"
+      CRAWLAB_FS_FILER_URL: "http://${crawler_master_private_ip}:8080/api/filer"
+    volumes:
+      - "/data/.crawlab/worker:/root/.crawlab"
+      - "/data/crawlab/worker:/data"

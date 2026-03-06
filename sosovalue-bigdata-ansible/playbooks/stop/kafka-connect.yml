@@ -1,0 +1,35 @@
+---
+- name: 停止【KAFKA-CONNECT】集群
+  hosts: kafka
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/kafka.yml"
+    - "../../environments/all.yml"
+  tasks:
+    - name: 检查【Kafka-connect】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.kafka.connect.cli.ConnectDistributed | awk '{print $2}'
+      register: kafka_connect_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['kafka']
+
+    - name: 停止【Kafka-connect】服务
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          kill -9 {{ kafka_connect_process.stdout }}
+        '
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['kafka']
+        - (kafka_connect_process.stdout | default('0')) | trim != "0"
+
+    - name: 等待【Kafka-connect】停止
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.kafka.connect.cli.ConnectDistributed | wc -l
+      register: kafka_connect_process
+      until: kafka_connect_process.stdout == '0'
+      retries: 5
+      delay: 3
+      when:
+        - inventory_hostname in groups['kafka']
+        - (kafka_connect_process.stdout | default('0')) | trim != "0"

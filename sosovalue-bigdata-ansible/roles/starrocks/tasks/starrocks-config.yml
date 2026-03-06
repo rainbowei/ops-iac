@@ -1,0 +1,72 @@
+---
+- name: 配置【STARROCKS】的【/etc/hosts】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for starrocks in groups['starrocks'] %}
+      {{ hostvars[starrocks].ansible_host }}	{{ starrocks }}
+      {% endfor %}
+    marker_begin: "BEGIN STARROCKS HOSTS"
+    marker_end: "END STARROCKS HOSTS"
+    create: yes
+
+- name: 配置【STARROCKS】免密登录【/home/{{ STARROCKS_SYSTEM_USER }}/.ssh/authorized_keys】
+  lineinfile:
+    path: "/home/{{ STARROCKS_SYSTEM_USER }}/.ssh/authorized_keys"
+    line: "{{ STARROCKS_PUBLICKEY }}"
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+    create: yes
+
+- name: 检查【STARROCKS】私钥【/home/{{ STARROCKS_SYSTEM_USER }}/.ssh/id_rsa】
+  stat:
+    path: /home/{{ STARROCKS_SYSTEM_USER }}/.ssh/id_rsa
+  register: key_stat
+
+- name: 配置【STARROCKS】公钥【/home/{{ STARROCKS_SYSTEM_USER }}/.ssh/id_rsa.pub】
+  ansible.builtin.copy:
+    dest: /home/{{ STARROCKS_SYSTEM_USER }}/.ssh/id_rsa.pub
+    content: "{{ STARROCKS_PUBLICKEY }}"
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+    mode: '0644'
+  when: not key_stat.stat.exists
+
+- name: 配置【STARROCKS】私钥【/home/{{ STARROCKS_SYSTEM_USER }}/.ssh/id_rsa】
+  ansible.builtin.copy:
+    dest: /home/{{ STARROCKS_SYSTEM_USER }}/.ssh/id_rsa
+    content: |
+      {{ STARROCKS_PRIVATEKEY | b64decode }}
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+    mode: '0600'
+  when: not key_stat.stat.exists
+
+- name: 配置【STARROCKS - FE】的【fe.conf】
+  template:
+    src: fe.j2.conf
+    dest: /opt/softs/starrocks/fe/conf/fe.conf
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+
+- name: 配置【STARROCKS - BE】的【be.conf】
+  template:
+    src: be.j2.conf
+    dest: /opt/softs/starrocks/be/conf/be.conf
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+
+- name: 配置【STARROCKS - BE】的【start_be.j2.sh】
+  template:
+    src: start_be.j2.sh
+    dest: /opt/softs/starrocks/be/bin/start_be.sh
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+
+- name: 配置【STARROCKS - BE】的【log4j2.properties】
+  copy:
+    src: log4j2.properties
+    dest: /opt/softs/starrocks/be/conf/log4j2.properties
+    mode: '0644'
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"

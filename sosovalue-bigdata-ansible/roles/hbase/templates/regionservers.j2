@@ -1,0 +1,4 @@
+# 集群的服务器配置
+{% for rs_node in groups['hbase-regionserver'] %}
+{{ rs_node }}
+{% endfor %}

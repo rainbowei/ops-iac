@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="configuration.xsl"?>
+<configuration>
+    <!-- 提交 MapReduce 作业的 staging 目录（HDFS 文件系统中的目录），默认是 /tmp/hadoop-yarn/staging -->
+    <property>
+        <name>yarn.app.mapreduce.am.staging-dir</name>
+        <value>/tmp/hadoop-yarn/staging</value>
+    </property>
+    <!-- 设置开启 ResourceManager 高可用 -->
+    <property>
+        <name>yarn.resourcemanager.ha.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.cluster-id</name>
+        <value>{{ HADOOP_YARN_HA }}</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.ha.rm-ids</name>
+        <value>rm1,rm2</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.hostname.rm1</name>
+        <value>{{ groups[HADOOP_RESOURCEMANAGER][0] }}</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.hostname.rm2</name>
+        <value>{{ groups[HADOOP_RESOURCEMANAGER][1] }}</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.webapp.address.rm1</name>
+        <value>{{ groups[HADOOP_RESOURCEMANAGER][0] }}:8088</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.webapp.address.rm2</name>
+        <value>{{ groups[HADOOP_RESOURCEMANAGER][1] }}:8088</value>
+    </property>
+    <!-- 设置 YARN 的 ZK 集群地址 -->
+    <property>
+        <name>yarn.resourcemanager.zk-address</name>
+        <value>{{ groups['zookeeper'] | map('regex_replace', '^', '') | join(':2181,') }}:2181</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.zk-state-store.parent-path</name>
+        <value>/{{ HADOOP_YARN_HA }}</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.zk-timeout-ms</name>
+        <value>30000</value>
+    </property>
+
+    <property>
+        <name>yarn.nodemanager.address</name>
+        <value>0.0.0.0:8041</value>
+    </property>
+    <property>
+        <name>yarn.nodemanager.aux-services</name>
+        <value>mapreduce_shuffle,timeline_collector</value>
+    </property>
+    <property>
+        <name>yarn.nodemanager.aux-services.timeline_collector.class</name>
+        <value>org.apache.hadoop.yarn.server.timelineservice.collector.PerNodeTimelineCollectorsAuxService</value>
+    </property>
+    <!-- 设置开启日志聚合，日志聚合会收集每个容器的日志，并在应用程序完成后将这些日志移动到文件系统，例如 HDFS -->
+    <property>
+        <name>yarn.log-aggregation-enable</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.version</name>
+        <value>2.0f</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.hostname</name>
+        <value>{{ groups[HADOOP_JOBHISTORY][0] }}</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.address</name>
+        <value>{{ groups[HADOOP_JOBHISTORY][0] }}:10020</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.webapp.address</name>
+        <value>{{ groups[HADOOP_JOBHISTORY][0] }}:8188</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.reader.webapp.address</name>
+        <value>{{ groups[HADOOP_JOBHISTORY][0] }}:13000</value>
+    </property>
+    <property>
+        <name>yarn.log.server.url</name>
+        <value>http://${yarn.timeline-service.webapp.address}/applicationhistory/logs</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.ttl-enable</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.ttl-ms</name>
+        <value>86400000</value>
+    </property>
+    <property>
+        <name>yarn.system-metrics-publisher.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.rm.system-metrics-publisher.emit-container-events</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.generic-application-history.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.log-aggregation.timeline-service.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.leveldb-timeline-store.read-only</name>
+        <value>false</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.client.best-effort</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.cache-size</name>
+        <value>100</value>
+    </property>
+    <!-- 设置聚合日志的保留时间 -->
+    <property>
+        <name>yarn.log-aggregation.retain-seconds</name>
+        <value>640800</value>
+    </property>
+    <!-- 每小时归集一次 -->
+    <property>
+        <name>yarn.log-aggregation.roll-monitoring-interval-seconds</name>
+        <value>3600</value>
+    </property>
+    <!-- 本地日志保留3天 -->
+    <property>
+        <name>yarn.nodemanager.log.retain-seconds</name>
+        <value>259200</value>
+    </property>
+    <!-- 设置是否启用自动恢复，如果为 true 则必须指定 yarn.resourcemanager.store.class -->
+    <property>
+        <name>yarn.resourcemanager.recovery.enabled</name>
+        <value>true</value>
+    </property>
+    <!-- 设置 ResourceManager 的状态信息存储在 ZooKeeper 集群 -->
+    <property>
+        <name>yarn.resourcemanager.store.class</name>
+        <value>org.apache.hadoop.yarn.server.resourcemanager.recovery.ZKRMStateStore</value>
+    </property>
+    <!-- 设置是否对容器强制执行虚拟内存限制 -->
+    <property>
+        <name>yarn.nodemanager.vmem-check-enabled</name>
+        <value>false</value>
+    </property>
+    <!-- 设置容器的虚拟内存限制，虚拟内存与物理内存之间的比率。作用：在物理内存不够用的情况下，如果占用了大量虚拟内存并且超过了一定阈值，那么就认为当前集群的性能比较差 -->
+    <property>
+        <name>yarn.nodemanager.vmem-pmem-ratio</name>
+        <value>2.1</value>
+    </property>
+    <property>
+        <name>yarn.nodemanager.resource.cpu-vcores</name>
+        <value>30</value>
+    </property>
+    <property>
+        <name>yarn.nodemanager.resource.memory-mb</name>
+        <value>51200</value>
+    </property>
+    <property>
+        <name>yarn.scheduler.minimum-allocation-mb</name>
+        <value>1024</value>
+    </property>
+    <property>
+        <name>yarn.scheduler.increment-allocation-mb</name>
+        <value>1024</value>
+    </property>
+    <property>
+        <name>yarn.scheduler.maximum-allocation-mb</name>
+        <value>20480</value>
+    </property>
+    <!-- UI 2 -->
+    <property>
+        <name>yarn.webapp.ui2.enable</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.webapp.ui2.enable</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.timeline-service.http-cross-origin.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.webapp.cross-origin.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.nodemanager.webapp.cross-origin.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.router.webapp.cross-origin.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.federation.gpg.webapp.cross-origin.enabled</name>
+        <value>true</value>
+    </property>
+
+    <property>
+        <name>yarn.node-labels.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.node-labels.fs-store.root-dir</name>
+        <value>hdfs:///yarn/node-labels</value>
+    </property>
+    <property>
+        <name>yarn.node-labels.fs-store.allow.read.only</name>
+        <value>false</value>
+    </property>
+    <property>
+        <name>yarn.scheduler.capacity.node-labels.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.scheduler.capacity.node-labels.strict-enforcement</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>yarn.resourcemanager.scheduler.class</name>
+        <value>org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacityScheduler</value>
+    </property>
+
+    <property>
+        <name>yarn.resourcemanager.log.dir</name>
+        <value>/opt/logs/hadoop/resourcemanager</value>
+    </property>
+    <property>
+        <name>yarn.nodemanager.log.dir</name>
+        <value>/opt/logs/hadoop/nodemanager</value>
+    </property>
+    <property>
+        <name>yarn.nodemanager.remote-app-log-dir</name>
+        <value>/tmp/logs/hadoop-yarn</value>
+    </property>
+</configuration>
+

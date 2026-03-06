@@ -1,0 +1,4 @@
+ARCH: amd64
+
+FLINK_REPORTER_URL: ""
+FLINK_REPORTER_GROUP: cluster=ucloud-flink

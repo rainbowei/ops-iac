@@ -1,0 +1,22 @@
+---
+- name: 目录【/opt/logs/streampark】检测
+  file:
+    path: /opt/logs/streampark
+    state: directory
+    owner: "{{ STREAMPARK_SYSTEM_USER }}"
+    group: "{{ STREAMPARK_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【/opt/data/streampark】检测
+  file:
+    path: /opt/data/streampark
+    state: directory
+    owner: "{{ STREAMPARK_SYSTEM_USER }}"
+    group: "{{ STREAMPARK_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 安装【STREAMPARK】组件
+  include_tasks: streampark.yml
+
+- name: 配置【STREAMPARK】组件
+  include_tasks: streampark-config.yml

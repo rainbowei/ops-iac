@@ -1,0 +1,68 @@
+---
+- name: 目录【/opt/logs/flink】检测
+  file:
+    path: /opt/logs/flink
+    state: directory
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 复制【FLINK】到【/tmp】目录
+  copy:
+    src: "{{ FLINK_TAR }}"
+    dest: /tmp/
+    mode: '0644'
+
+- name: 解压【FLINK】安装包
+  unarchive:
+    src: "/tmp/{{ FLINK_TAR }}"
+    dest: /opt/softs/
+    remote_src: yes
+    creates: "/opt/softs/{{ FLINK_DIR }}"  # 修改为解压后实际目录
+
+- name: 设置【FLINK】属主
+  file:
+    path: "/opt/softs/{{ FLINK_DIR }}"
+    state: directory
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    recurse: yes
+
+- name: 创建【FLINK】软链接
+  file:
+    src: "/opt/softs/{{ FLINK_DIR }}"
+    dest: /opt/softs/flink
+    state: link
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+
+- name: 复制【FLINK】环境变量配置
+  copy:
+    src: flink.sh
+    dest: /etc/profile.d/flink.sh
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+    mode: '0644'
+
+- name: 配置【FLINK】的【conf/flink-conf.yaml】
+  template:
+    src: flink-conf.j2.yaml
+    dest: /opt/softs/flink/conf/flink-conf.yaml
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"
+  loop: "{{ FLINK_HADOOP_GROUP | default([0]) }}"
+  loop_control:
+    loop_var: item
+  vars:
+    HADOOP_CLUSTER_NAME: "hadoop{{ '-' + (item | string) if item else '' }}"
+    HADOOP_HDFS_HA: "{{ ENV | lower }}-bd{{ (item | string) if item else '' }}-hdfs-ha"
+  when:
+    - (FLINK_HADOOP_GROUP | default([0])) | length > 0  # 只有在 FLINK_HADOOP_GROUP 不为空时才循环
+    - inventory_hostname in groups[HADOOP_CLUSTER_NAME]
+
+- name: 配置【FLINK】的【conf/logback.xml】
+  template:
+    src: logback.j2.xml
+    dest: /opt/softs/flink/conf/logback.xml
+    owner: "{{ FLINK_SYSTEM_USER }}"
+    group: "{{ FLINK_SYSTEM_GROUP }}"

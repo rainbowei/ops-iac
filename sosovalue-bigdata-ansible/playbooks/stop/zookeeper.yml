@@ -1,0 +1,28 @@
+---
+- name: 启动【ZOOKEEPER】集群
+  hosts: zookeeper
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/zookeeper.yml"
+    - "../../environments/all.yml"
+  tasks:
+    - name: 检查【Zookeeper】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.zookeeper.server.quorum.QuorumPeerMain | wc -l
+      register: zookeeper_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['zookeeper']
+
+    - name: 停止【ZooKeeper】服务
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/java"
+        ZOO_LOG_DIR: "{{ BASE }}/logs/zookeeper"
+      shell: |
+        sudo su - {{ ZOOKEEPER_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/zookeeper.sh
+          cd {{ BASE }}/softs/zookeeper/bin
+          {{ BASE }}/softs/zookeeper/bin/zkServer.sh stop
+        '
+      when:
+        - inventory_hostname in groups['zookeeper']
+        - zookeeper_process.stdout != '0'

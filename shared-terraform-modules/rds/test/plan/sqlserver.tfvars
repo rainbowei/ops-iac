@@ -1,0 +1,10 @@
+name_prefix       = "osl-vertical"
+identifier        = "sqlserver-rds"
+engine            = "sqlserver-ex"
+engine_version    = "15.00.4073.23.v1"
+family            = "sqlserver-ex-15.0"
+port              = "1433"
+allocated_storage = "30"
+subnet_ids        = ["subnet-id1", "subnet-id2"]
+instance_class    = "db.t3.small"
+license_model     = "licence-included"

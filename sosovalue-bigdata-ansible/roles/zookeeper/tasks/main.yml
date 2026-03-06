@@ -1,0 +1,22 @@
+---
+- name: 目录【{{ BASE }}/logs/zookeeper】检测
+  file:
+    path: "{{ BASE }}/logs/zookeeper"
+    state: directory
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/data/zookeeper】检测
+  file:
+    path: "{{ BASE }}/data/zookeeper"
+    state: directory
+    owner: "{{ ZOOKEEPER_SYSTEM_USER }}"
+    group: "{{ ZOOKEEPER_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 安装【ZOOKEEPER】组件
+  include_tasks: zookeeper.yml
+
+- name: 配置【ZOOKEEPER】组件
+  include_tasks: zookeeper-config.yml

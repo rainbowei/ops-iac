@@ -1,0 +1,8 @@
+---
+- name: 启动【HADOOP】集群
+  hosts: hadoop
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hadoop.yml"
+    - "../../environments/all.yml"
+  roles:
+    - "../../roles/hadoop-start"

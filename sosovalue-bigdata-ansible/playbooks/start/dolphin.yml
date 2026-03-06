@@ -1,0 +1,126 @@
+---
+- name: 启动【DOLPHIN】集群
+  hosts: dolphin
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/dolphin.yml"
+    - "../../environments/all.yml"
+  tasks:
+    - name: 检查【Dolphin】的【Master】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.server.master.MasterServer | wc -l
+      register: dolphin_master_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['dolphin-master']
+
+    - name: 启动【Dolphin】的【Master】进程
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      shell: |
+        sudo su - {{ DOLPHIN_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/dolphin.sh
+          cd {{ BASE }}/softs/dolphin/bin
+          {{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh start master-server
+        '
+      when:
+        - inventory_hostname in groups['dolphin-master']
+        - inventory_hostname == (
+          groups['dolphin-master'] |
+          map('extract', hostvars) |
+          selectattr('ansible_host', 'equalto', hostvars[inventory_hostname]['ansible_host']) |
+          map(attribute='inventory_hostname') |
+          list | first
+          )
+        - dolphin_master_process.stdout == '0'
+
+    - name: 检查【Dolphin】的【Worker】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.server.worker.WorkerServer | wc -l
+      register: dolphin_worker_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['dolphin-worker']
+
+    - name: 启动【Dolphin】的【Worker】进程
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      shell: |
+        sudo su - {{ DOLPHIN_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/dolphin.sh
+          cd {{ BASE }}/softs/dolphin/bin
+          {{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh start worker-server
+        '
+      when:
+        - inventory_hostname in groups['dolphin-worker']
+        - inventory_hostname == (
+          groups['dolphin-worker'] |
+          map('extract', hostvars) |
+          selectattr('ansible_host', 'equalto', hostvars[inventory_hostname]['ansible_host']) |
+          map(attribute='inventory_hostname') |
+          list | first
+          )
+        - dolphin_worker_process.stdout == '0'
+
+    - name: 检查【Dolphin】的【Alert】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.alert.AlertServer | wc -l
+      register: dolphin_alert_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['dolphin-alert']
+
+    - name: 启动【Dolphin】的【Alert】进程
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      shell: |
+        sudo su - {{ DOLPHIN_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/dolphin.sh
+          cd {{ BASE }}/softs/dolphin/bin
+          {{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh start alert-server
+        '
+      when:
+        - inventory_hostname in groups['dolphin-alert']
+        - inventory_hostname == (
+          groups['dolphin-alert'] |
+          map('extract', hostvars) |
+          selectattr('ansible_host', 'equalto', hostvars[inventory_hostname]['ansible_host']) |
+          map(attribute='inventory_hostname') |
+          list | first
+          )
+        - dolphin_alert_process.stdout == '0'
+
+    - name: 检查【Dolphin】的【Api】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.api.ApiApplicationServer | wc -l
+      register: dolphin_api_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['dolphin-api']
+
+    - name: 启动【Dolphin】的【Api】进程
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      shell: |
+        sudo su - {{ DOLPHIN_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/dolphin.sh
+          cd {{ BASE }}/softs/dolphin/bin
+          {{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh start api-server
+        '
+      when:
+        - inventory_hostname in groups['dolphin-api']
+        - inventory_hostname == (
+          groups['dolphin-api'] |
+          map('extract', hostvars) |
+          selectattr('ansible_host', 'equalto', hostvars[inventory_hostname]['ansible_host']) |
+          map(attribute='inventory_hostname') |
+          list | first
+          )
+        - dolphin_api_process.stdout == '0'

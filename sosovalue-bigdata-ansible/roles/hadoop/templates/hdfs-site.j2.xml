@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="configuration.xsl"?>
+<configuration>
+    <property>
+        <name>dfs.nameservices</name>
+        <value>{{ HADOOP_HDFS_HA }}</value>
+    </property>
+    <property>
+        <name>dfs.nameservice.id</name>
+        <value>{{ HADOOP_HDFS_HA }}</value>
+    </property>
+
+    <property>
+        <name>dfs.ha.namenodes.{{ HADOOP_HDFS_HA }}</name>
+        <value>nn1,nn2</value>
+    </property>
+    <property>
+        <name>dfs.namenode.rpc-address.{{ HADOOP_HDFS_HA }}.nn1</name>
+        <value>{{ groups[HADOOP_NAMENODE][0] }}:8020</value>
+    </property>
+    <property>
+        <name>dfs.namenode.rpc-address.{{ HADOOP_HDFS_HA }}.nn2</name>
+        <value>{{ groups[HADOOP_NAMENODE][1] }}:8020</value>
+    </property>
+    <property>
+        <name>dfs.namenode.http-address.{{ HADOOP_HDFS_HA }}.nn1</name>
+        <value>{{ groups[HADOOP_NAMENODE][0] }}:9870</value>
+    </property>
+    <property>
+        <name>dfs.namenode.http-address.{{ HADOOP_HDFS_HA }}.nn2</name>
+        <value>{{ groups[HADOOP_NAMENODE][1] }}:9870</value>
+    </property>
+    <property>
+        <name>dfs.namenode.name.dir</name>
+        <value>file:///opt/data/hadoop/name</value> <!-- NameNode 数据目录 -->
+    </property>
+    <property>
+        <name>dfs.namenode.log.dir</name>
+        <value>file:///opt/logs/hadoop/name</value>
+    </property>
+    <property>
+        <name>dfs.namenode.connection.retries</name>
+        <value>15</value>
+    </property>
+    <property>
+        <name>dfs.namenode.cleanup.interval</name>
+        <value>3600000</value> <!-- 1小时 -->
+    </property>
+
+    <property>
+        <name>dfs.datanode.data.dir</name>
+        <value>file:///opt/data/hadoop/data</value> <!-- DataNode 数据目录 -->
+    </property>
+    <property>
+        <name>dfs.datanode.log.dir</name>
+        <value>file:///opt/logs/hadoop/data</value>
+    </property>
+    <property>
+        <name>dfs.blocksize</name>
+        <value>134217728</value> <!-- 128MB -->
+    </property>
+    <property>
+        <name>dfs.replication</name>
+        <value>3</value>
+    </property>
+
+    <property>
+        <name>dfs.ha.automatic-failover.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>dfs.client.failover.proxy.provider.{{ HADOOP_HDFS_HA }}</name>
+        <value>org.apache.hadoop.hdfs.server.namenode.ha.ConfiguredFailoverProxyProvider</value>
+    </property>
+
+    <property>
+        <name>dfs.ha.fencing.methods</name>
+        <value>sshfence</value>
+    </property>
+    <property>
+        <name>dfs.ha.fencing.ssh.private-key-files</name>
+        <value>/home/{{ HADOOP_SYSTEM_USER }}/.ssh/id_rsa</value>
+    </property>
+    <property>
+        <name>dfs.ha.fencing.ssh.connect-timeout</name>
+        <value>30000</value>
+    </property>
+
+    <property>
+        <name>ha.zookeeper.quorum</name>
+        <value>{{ groups['zookeeper'] | map('regex_replace', '^', '') | join(':2181,') }}:2181</value>
+    </property>
+    <property>
+        <name>ha.zookeeper.parent-znode</name>
+        <value>/{{ HADOOP_HDFS_HA }}</value>
+    </property>
+
+    <property>
+        <name>dfs.namenode.shared.edits.dir</name>
+        <value>qjournal://{{ groups[HADOOP_JOURNALNODE] | map('regex_replace', '^', '') | join(':8485;') }}:8485/{{ HADOOP_HDFS_HA }}</value>
+    </property>
+</configuration>

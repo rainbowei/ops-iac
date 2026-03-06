@@ -1,0 +1,9 @@
+---
+- name: 停止【HADOOP】实时计算集群
+  hosts: hadoop-1
+  become: yes
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hadoop-1.yml"
+    - "../../environments/all.yml"
+  roles:
+    - "../../roles/hadoop-stop"

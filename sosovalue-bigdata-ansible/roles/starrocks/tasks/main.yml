@@ -1,0 +1,30 @@
+---
+- name: 目录【/opt/logs/starrocks】检测
+  file:
+    path: /opt/logs/starrocks
+    state: directory
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【/opt/data/starrocks/fe】检测
+  file:
+    path: /opt/data/starrocks/fe
+    state: directory
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【/opt/data/starrocks/be】检测
+  file:
+    path: /opt/data/starrocks/be
+    state: directory
+    owner: "{{ STARROCKS_SYSTEM_USER }}"
+    group: "{{ STARROCKS_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 安装【STARROCKS】组件
+  include_tasks: starrocks.yml
+
+- name: 配置【STARROCKS】组件
+  include_tasks: starrocks-config.yml

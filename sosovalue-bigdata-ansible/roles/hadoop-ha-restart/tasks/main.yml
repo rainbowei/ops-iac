@@ -1,0 +1,90 @@
+---
+- name: 检查【HADOOP】的【NameNode】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.hdfs.server.namenode.NameNode | wc -l
+  register: namenode_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+
+- name: 停止【HADOOP】的【NameNode】服务
+  become: yes
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  ansible.builtin.shell: "/opt/softs/hadoop/bin/hdfs --daemon stop namenode"
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - namenode_process.stdout != '0'
+
+- name: 等待【HADOOP】的【NameNode】停止
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.hdfs.server.namenode.NameNode | wc -l
+  register: check_namenode_stopped
+  until: check_namenode_stopped.stdout == "0"
+  retries: 10
+  delay: 3
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - namenode_process.stdout != '0'
+
+- name: 启动【HADOOP】的【NameNode】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/hdfs --daemon start namenode
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_NAMENODE]
+    - namenode_process.stdout == '0' or check_namenode_stopped.stdout == "0"
+
+- name: 检查【HADOOP】的【ResourceManager】进程
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.resourcemanager.ResourceManager | wc -l
+  register: resourcemanager_process
+  ignore_errors: yes
+  when:
+    - inventory_hostname in groups[HADOOP_RESOURCEMANAGER]
+
+- name: 停止【HADOOP】的【ResourceManager】服务
+  become: yes
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  ansible.builtin.shell: "/opt/softs/hadoop/bin/yarn --daemon stop resourcemanager"
+  args:
+    chdir: "/opt/softs/hadoop/bin"
+  when:
+    - inventory_hostname in groups[HADOOP_RESOURCEMANAGER]
+    - resourcemanager_process.stdout != '0'
+
+- name: 等待【HADOOP】的【ResourceManager】停止
+  become: yes
+  ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.hadoop.yarn.server.resourcemanager.ResourceManager | wc -l
+  register: check_resourcemanager_stopped
+  until: check_resourcemanager_stopped.stdout == "0"
+  retries: 10
+  delay: 3
+  when:
+    - inventory_hostname in groups[HADOOP_RESOURCEMANAGER]
+    - resourcemanager_process.stdout != '0'
+
+- name: 启动【HADOOP】的【ResourceManager】服务
+  environment:
+    JAVA_HOME: /opt/softs/java
+    HADOOP_LOG_DIR: /opt/logs/hadoop
+  shell: |
+    sudo su - {{ HADOOP_SYSTEM_USER }} bash -c '
+      source /etc/profile.d/hadoop.sh
+      cd /opt/softs/hadoop/bin
+      /opt/softs/hadoop/bin/yarn --daemon start resourcemanager
+    '
+  when:
+    - inventory_hostname in groups[HADOOP_RESOURCEMANAGER]
+    - resourcemanager_process.stdout == '0' or check_resourcemanager_stopped.stdout == "0"

@@ -1,0 +1,16 @@
+---
+- name: 启动【HADOOP】实时计算集群
+  hosts: hadoop-1
+  vars_files:
+    - "../../environments/all.yml"
+  pre_tasks:
+    - name: 加载【HADOOP-1】环境变量（优先使用 TARGET_ENV，不存在则回退到 prod）
+      ansible.builtin.include_vars:
+        file: "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hadoop-1.yml"
+      ignore_errors: yes
+    - name: "加载【HADOOP-1】环境变量（fallback: prod）"
+      ansible.builtin.include_vars:
+        file: "../../environments/prod/vars/hadoop-1.yml"
+      when: HADOOP_PUBLICKEY is not defined
+  roles:
+    - "../../roles/hadoop-start"

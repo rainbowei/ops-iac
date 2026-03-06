@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="configuration.xsl"?>
+<configuration>
+    <!-- 默认文件系统 -->
+    <property>
+        <name>fs.defaultFS</name>
+        <value>hdfs://{{ HADOOP_HDFS_HA }}</value>
+    </property>
+    <!-- 运行时临时文件 -->
+    <property>
+        <name>hadoop.tmp.dir</name>
+        <value>/opt/data/hadoop/temp</value>
+    </property>
+    <!-- 文件系统账号 -->
+    <property>
+        <name>hadoop.http.staticuser.user</name>
+        <value>{{ HADOOP_SYSTEM_USER }}</value>
+    </property>
+    <!-- 文件系统权限检查 -->
+    <property>
+        <name>dfs.permissions.enabled</name>
+        <value>false</value>
+    </property>
+    <!-- 跨源资源共享 -->
+    <property>
+        <name>hadoop.http.filter.initializers</name>
+        <value>org.apache.hadoop.security.HttpCrossOriginFilterInitializer</value>
+    </property>
+    <property>
+        <name>hadoop.http.cross-origin.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>hadoop.http.cross-origin.allowed-origins</name>
+        <value>*</value>
+    </property>
+</configuration>

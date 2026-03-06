@@ -1,0 +1,28 @@
+---
+- name: 启动【KAFKA-CONNECT】集群
+  hosts: kafka
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/kafka.yml"
+    - "../../environments/all.yml"
+  tasks:
+    - name: 检查【Kafka Connect】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.kafka.connect.cli.ConnectDistributed | wc -l
+      register: kafka_connect_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['kafka']
+
+    - name: 启动【Kafka Connect】服务
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/java"
+        KAFKA_LOG_DIR: "{{ BASE }}/logs/kafka"
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/kafka.sh
+          cd {{ BASE }}/softs/kafka/bin
+          nohup {{ BASE }}/softs/kafka/bin/connect-distributed.sh {{ BASE }}/softs/kafka/config/connect-distributed.properties > {{ BASE }}/logs/kafka/kafka-connect.log 2>&1 &
+        '
+      when:
+        - inventory_hostname in groups['kafka']
+        - kafka_connect_process.stdout == '0'

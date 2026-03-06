@@ -1,0 +1,62 @@
+---
+- name: 重启【KAFKA】集群
+  hosts: kafka
+  become: yes
+  serial: 1  # 逐台进行
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/kafka.yml"
+    - "../../environments/all.yml"
+  tasks:
+    - name: 检查【Kafka】进程
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep kafka.Kafka | wc -l
+        '
+      register: kafka_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['kafka']
+
+    - name: 停止【Kafka】服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+        KAFKA_HOME: /opt/softs/kafka
+        KAFKA_LOG_DIR: /opt/logs/kafka
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/kafka.sh
+          cd /opt/softs/kafka/bin
+          opt/softs/kafka/bin/kafka-server-stop.sh
+        '
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['kafka']
+        - kafka_process.stdout != '0'
+
+    - name: 等待【Kafka】停止
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep kafka.Kafka | wc -l
+        '
+      register: kafka_process
+      until: kafka_process.stdout == '0'
+      retries: 5
+      delay: 3
+      when:
+        - inventory_hostname in groups['kafka']
+        - kafka_process.stdout != '0'
+
+    - name: 启动【Kafka】服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+        KAFKA_HOME: /opt/softs/kafka
+        KAFKA_LOG_DIR: /opt/logs/kafka
+      shell: |
+        sudo su - {{ KAFKA_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/kafka.sh
+          cd /opt/softs/kafka/bin
+          /opt/softs/kafka/bin/kafka-server-start.sh -daemon /opt/softs/kafka/config/server.properties
+        '
+      when:
+        - inventory_hostname in groups['kafka']
+        - (kafka_process.stdout | default('0')) | trim == "0"

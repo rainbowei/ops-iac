@@ -1,0 +1,453 @@
+// Terraform/Terragrunt 批量部署 Pipeline
+// 使用 Active Choices 插件实现参数联动
+// 使用 withCredentials 替代 sshagent (无需额外插件)
+
+properties([
+    parameters([
+        // 环境选择
+        [$class: 'ChoiceParameter',
+            name: 'ENVIRONMENT',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择部署环境',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["prod-soso"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    return ["prod-soso", "prod-ops"]
+                ''']
+            ]
+        ],
+        
+        // 区域选择
+        [$class: 'ChoiceParameter',
+            name: 'REGION',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择区域 (默认东京)',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["ap-northeast-1"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    return ["ap-northeast-1"]
+                ''']
+            ]
+        ],
+        
+        // 资源类型选择
+        [$class: 'CascadeChoiceParameter',
+            name: 'RESOURCE_TYPE',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择资源类型',
+            referencedParameters: 'ENVIRONMENT',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["ec2"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    if (ENVIRONMENT == "prod-soso") {
+                        return ["ec2", "redis", "rds", "msk", "eks"]
+                    } else {
+                        return ["ec2"]
+                    }
+                ''']
+            ]
+        ],
+        
+        // 子网层级选择
+        [$class: 'CascadeChoiceParameter',
+            name: 'SUBNET_LAYER',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择子网层级',
+            referencedParameters: 'ENVIRONMENT,RESOURCE_TYPE',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["backend"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    if (ENVIRONMENT == "prod-soso") {
+                        if (RESOURCE_TYPE == "ec2") {
+                            return ["backend", "bigdata", "shared"]
+                        } else if (RESOURCE_TYPE == "redis") {
+                            return ["backend", "bigdata"]
+                        } else if (RESOURCE_TYPE == "rds") {
+                            return ["backend", "bigdata", "shared"]
+                        } else if (RESOURCE_TYPE == "msk") {
+                            return ["shared", "bigdata"]
+                        } else if (RESOURCE_TYPE == "eks") {
+                            return ["eks"]
+                        }
+                    } else {
+                        return ["devops-01", "devops-02"]
+                    }
+                    return ["backend"]
+                ''']
+            ]
+        ],
+        
+        // 多选资源
+        [$class: 'CascadeChoiceParameter',
+            name: 'RESOURCE_NAMES',
+            choiceType: 'PT_CHECKBOX',
+            description: '选择要部署的资源 (可多选)',
+            referencedParameters: 'ENVIRONMENT,RESOURCE_TYPE,SUBNET_LAYER',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["app-server-01"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    def resources = []
+                    
+                    // EC2
+                    if (RESOURCE_TYPE == "ec2") {
+                        if (ENVIRONMENT == "prod-soso") {
+                            if (SUBNET_LAYER == "backend") {
+                                resources = [
+                                    "app-server-01",
+                                    "message-server",
+                                    "message-push",
+                                    "message-client",
+                                    "ai-tokenbar",
+                                    "opensearch",
+                                    "elasticsearch",
+                                    "crawler/crawler-master",
+                                    "crawler/crawler-master-backup",
+                                    "crawler/crawler-worker",
+                                    "crawler/crawler-worker-backup"
+                                ]
+                            } else if (SUBNET_LAYER == "bigdata") {
+                                resources = [
+                                    "hadoop01",
+                                    "hadoop02",
+                                    "datamart",
+                                    "starrocks",
+                                    "dolphin",
+                                    "collector",
+                                    "ansible",
+                                    "sync/rsync",
+                                    "sync/kafka-sync"
+                                ]
+                            } else if (SUBNET_LAYER == "shared") {
+                                resources = [
+                                    "nacos",
+                                    "xxl-job",
+                                    "nginx",
+                                    "cat",
+                                    "kafkamap",
+                                    "kubectl",
+                                    "kubeboard",
+                                    "nginx-flume",
+                                    "mongo",
+                                    "elasticsearch/user-elasticsearch",
+                                    "elasticsearch/logs-elasticsearch"
+                                ]
+                            }
+                        } else {
+                            if (SUBNET_LAYER == "devops-01") {
+                                resources = ["jenkins", "jumpserver", "terraform", "cloudwalker-edr", "cloudwalker-hids"]
+                            } else if (SUBNET_LAYER == "devops-02") {
+                                resources = ["splunk", "yunshu"]
+                            }
+                        }
+                    }
+                    
+                    // Redis
+                    else if (RESOURCE_TYPE == "redis") {
+                        if (SUBNET_LAYER == "backend") {
+                            resources = [
+                                "redis-ai",
+                                "redis-ai-dify",
+                                "redis-backend-01",
+                                "redis-backend-02",
+                                "redis-backend-users",
+                                "redis-backend-open",
+                                "redis-bar",
+                                "redis-crawler"
+                            ]
+                        } else if (SUBNET_LAYER == "bigdata") {
+                            resources = ["redis-bigdata-datamart"]
+                        }
+                    }
+                    
+                    // RDS
+                    else if (RESOURCE_TYPE == "rds") {
+                        if (SUBNET_LAYER == "backend") {
+                            resources = [
+                                "aurora-ai-dify",
+                                "aurora-backend-users",
+                                "aurora-backend-index",
+                                "aurora-backend-tokenbar",
+                                "aurora-backend-sosovalue"
+                            ]
+                        } else if (SUBNET_LAYER == "bigdata") {
+                            resources = ["aurora-bigdata-metadata"]
+                        } else if (SUBNET_LAYER == "shared") {
+                            resources = ["aurora-shared-xxl-job"]
+                        }
+                    }
+                    
+                    // MSK
+                    else if (RESOURCE_TYPE == "msk") {
+                        if (SUBNET_LAYER == "shared") {
+                            resources = ["middle-kafka"]
+                        } else if (SUBNET_LAYER == "bigdata") {
+                            resources = ["bigdata-kafka"]
+                        }
+                    }
+                    
+                    // EKS
+                    else if (RESOURCE_TYPE == "eks") {
+                        resources = ["eks01", "eks02"]
+                    }
+                    
+                    return resources.isEmpty() ? ["暂无资源"] : resources
+                ''']
+            ]
+        ],
+        
+        // 操作选择
+        [$class: 'ChoiceParameter',
+            name: 'ACTION',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择 Terraform 操作',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["plan"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    return ["plan", "apply", "destroy"]
+                ''']
+            ]
+        ],
+        
+        booleanParam(name: 'AUTO_APPROVE', defaultValue: false, description: '自动批准'),
+        booleanParam(name: 'STOP_ON_ERROR', defaultValue: true, description: '遇到错误时停止')
+    ])
+])
+
+pipeline {
+    agent any
+    
+    environment {
+        SSH_CREDENTIALS_ID = 'terraform-server-ssh'
+    }
+    
+    stages {
+        stage('参数验证') {
+            steps {
+                script {
+                    if (!params.RESOURCE_NAMES || params.RESOURCE_NAMES.trim() == '' || params.RESOURCE_NAMES == '暂无资源') {
+                        error "❌ 请至少选择一个资源！"
+                    }
+                    
+                    env.RESOURCE_LIST = params.RESOURCE_NAMES
+                    def resources = params.RESOURCE_NAMES.split(',')
+                    env.RESOURCE_COUNT = resources.size().toString()
+                    
+                    echo """
+╔══════════════════════════════════════════════════════════════╗
+║                  Terraform 批量部署配置                       ║
+╠══════════════════════════════════════════════════════════════╣
+║ 环境:       ${params.ENVIRONMENT}
+║ 区域:       ${params.REGION}
+║ 子网层级:   ${params.SUBNET_LAYER}
+║ 资源类型:   ${params.RESOURCE_TYPE}
+║ 操作:       ${params.ACTION}
+║ 资源数量:   ${env.RESOURCE_COUNT}
+╠══════════════════════════════════════════════════════════════╣
+║ 资源列表:
+                    """
+                    resources.each { echo "║   - ${it}" }
+                    echo "╚══════════════════════════════════════════════════════════════╝"
+                }
+            }
+        }
+        
+        stage('等待审批') {
+            when {
+                expression { params.ACTION in ['apply', 'destroy'] && !params.AUTO_APPROVE }
+            }
+            steps {
+                script {
+                    def actionText = params.ACTION == 'destroy' ? '⚠️ 销毁' : '应用'
+                    input message: "确认批量 ${actionText} ${env.RESOURCE_COUNT} 个资源?\n\n环境: ${params.ENVIRONMENT}\n操作: ${params.ACTION}", ok: '✅ 确认执行'
+                }
+            }
+        }
+        
+        stage('批量 Terragrunt Init') {
+            steps {
+                script {
+                    def resources = params.RESOURCE_NAMES.split(',')
+                    env.INIT_FAILED = 'false'
+                    
+                    for (int i = 0; i < resources.size(); i++) {
+                        def resource = resources[i].trim()
+                        // EKS 目录结构为: .../<env>/<region>/eks/<eks01|eks02>
+                        // 由于 SUBNET_LAYER=eks 且 RESOURCE_TYPE=eks，会导致路径重复拼接 "eks/eks"。
+                        def resourcePath = (params.RESOURCE_TYPE == "eks")
+                          ? "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${resource}"
+                          : "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${resource}"
+                        
+                        echo "🔄 [${i + 1}/${resources.size()}] 初始化: ${resource}"
+                        
+                        try {
+                            withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                                sh """
+                                    chmod 600 \${SSH_KEY}
+                                    ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${resourcePath} && git pull --rebase && export TF_INPUT=0 && export TERRAGRUNT_NON_INTERACTIVE=true && if [ -d .terragrunt-cache ]; then terragrunt init -reconfigure; else terragrunt init; fi"
+                                """
+                            }
+                            echo "✅ ${resource} - Init 成功"
+                        } catch (Exception e) {
+                            echo "❌ ${resource} - Init 失败: ${e.getMessage()}"
+                            env.INIT_FAILED = 'true'
+                            if (params.STOP_ON_ERROR) {
+                                error "Init 阶段遇到错误，停止批量操作"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        stage('批量 Terragrunt Plan') {
+            when {
+                expression { params.ACTION in ['plan', 'apply'] }
+            }
+            steps {
+                script {
+                    def resources = params.RESOURCE_NAMES.split(',')
+                    env.PLAN_FAILED = 'false'
+                    
+                    for (int i = 0; i < resources.size(); i++) {
+                        def resource = resources[i].trim()
+                        def resourcePath = (params.RESOURCE_TYPE == "eks")
+                          ? "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${resource}"
+                          : "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${resource}"
+                        
+                        echo "📋 [${i + 1}/${resources.size()}] Plan: ${resource}"
+                        
+                        try {
+                            withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                                sh """
+                                    chmod 600 \${SSH_KEY}
+                                    ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${resourcePath} && git pull --rebase && export TF_INPUT=0 && export TERRAGRUNT_NON_INTERACTIVE=true && terragrunt plan -out=tfplan"
+                                """
+                            }
+                            echo "✅ ${resource} - Plan 成功"
+                        } catch (Exception e) {
+                            echo "❌ ${resource} - Plan 失败: ${e.getMessage()}"
+                            env.PLAN_FAILED = 'true'
+                            if (params.STOP_ON_ERROR) {
+                                error "Plan 阶段遇到错误，停止批量操作"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        stage('批量 Terragrunt Apply') {
+            when {
+                expression { params.ACTION == 'apply' }
+            }
+            steps {
+                script {
+                    def resources = params.RESOURCE_NAMES.split(',')
+                    def succeeded = []
+                    def failed = []
+                    
+                    for (int i = 0; i < resources.size(); i++) {
+                        def resource = resources[i].trim()
+                        def resourcePath = (params.RESOURCE_TYPE == "eks")
+                          ? "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${resource}"
+                          : "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${resource}"
+                        
+                        echo "🚀 [${i + 1}/${resources.size()}] Apply: ${resource}"
+                        
+                        try {
+                            withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                                sh """
+                                    chmod 600 \${SSH_KEY}
+                                    ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${resourcePath} && git pull --rebase && export TF_INPUT=0 && export TERRAGRUNT_NON_INTERACTIVE=true && terragrunt apply -auto-approve tfplan && rm -f tfplan"
+                                """
+                            }
+                            succeeded.add(resource)
+                            echo "✅ ${resource} - Apply 成功"
+                        } catch (Exception e) {
+                            failed.add(resource)
+                            echo "❌ ${resource} - Apply 失败: ${e.getMessage()}"
+                            if (params.STOP_ON_ERROR) {
+                                error "Apply 阶段遇到错误，停止批量操作"
+                            }
+                        }
+                    }
+                    
+                    echo """
+╔══════════════════════════════════════════════════════════════╗
+║                    批量 Apply 完成                            ║
+╠══════════════════════════════════════════════════════════════╣
+║ ✅ 成功: ${succeeded.size()} 个
+                    """
+                    succeeded.each { echo "║    - ${it}" }
+                    echo "║ ❌ 失败: ${failed.size()} 个"
+                    failed.each { echo "║    - ${it}" }
+                    echo "╚══════════════════════════════════════════════════════════════╝"
+                    
+                    if (!failed.isEmpty()) {
+                        currentBuild.result = 'UNSTABLE'
+                    }
+                }
+            }
+        }
+        
+        stage('批量 Terragrunt Destroy') {
+            when {
+                expression { params.ACTION == 'destroy' }
+            }
+            steps {
+                script {
+                    def resources = params.RESOURCE_NAMES.split(',')
+                    def succeeded = []
+                    def failed = []
+                    
+                    for (int i = 0; i < resources.size(); i++) {
+                        def resource = resources[i].trim()
+                        def resourcePath = (params.RESOURCE_TYPE == "eks")
+                          ? "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${resource}"
+                          : "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${resource}"
+                        
+                        echo "🗑️ [${i + 1}/${resources.size()}] Destroy: ${resource}"
+                        
+                        try {
+                            withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                                sh """
+                                    chmod 600 \${SSH_KEY}
+                                    ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${resourcePath} && git pull --rebase && export TF_INPUT=0 && export TERRAGRUNT_NON_INTERACTIVE=true && terragrunt destroy -auto-approve"
+                                """
+                            }
+                            succeeded.add(resource)
+                            echo "✅ ${resource} - Destroy 成功"
+                        } catch (Exception e) {
+                            failed.add(resource)
+                            echo "❌ ${resource} - Destroy 失败: ${e.getMessage()}"
+                            if (params.STOP_ON_ERROR) {
+                                error "Destroy 阶段遇到错误，停止批量操作"
+                            }
+                        }
+                    }
+                    
+                    echo """
+╔══════════════════════════════════════════════════════════════╗
+║                   批量 Destroy 完成                           ║
+╠══════════════════════════════════════════════════════════════╣
+║ ✅ 成功: ${succeeded.size()} 个
+                    """
+                    succeeded.each { echo "║    - ${it}" }
+                    echo "║ ❌ 失败: ${failed.size()} 个"
+                    failed.each { echo "║    - ${it}" }
+                    echo "╚══════════════════════════════════════════════════════════════╝"
+                    
+                    if (!failed.isEmpty()) {
+                        currentBuild.result = 'UNSTABLE'
+                    }
+                }
+            }
+        }
+    }
+    
+    post {
+        success { echo "✅ 批量 ${params.ACTION} 操作完成!" }
+        failure { echo "❌ 批量 ${params.ACTION} 操作失败!" }
+        unstable { echo "⚠️ 批量 ${params.ACTION} 操作部分失败!" }
+    }
+}

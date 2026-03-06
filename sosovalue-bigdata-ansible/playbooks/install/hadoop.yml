@@ -1,0 +1,33 @@
+---
+- name: 初始【HADOOP】环境
+  hosts: hadoop
+  become: yes
+  vars:
+    SYSTEM_GROUP: "{{ HADOOP_SYSTEM_GROUP }}"
+    SYSTEM_USER: "{{ HADOOP_SYSTEM_USER }}"
+    HOSTS_NAME: "hadoop"
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hadoop.yml"
+    - "../../environments/all.yml"
+  pre_tasks:
+    - name: 检查【{{ SYSTEM_USER }}】用户
+      command: getent passwd {{ SYSTEM_USER }}
+      register: user_check_result
+      ignore_errors: yes
+      failed_when: no
+    - name: 用户【{{ SYSTEM_USER }}】状态
+      set_fact:
+        user_check_exist: "{{ user_check_result.rc == 0 }}"
+  roles:
+    - role: "../../roles/user"
+      when: not user_check_exist
+    - "../../roles/common"
+
+- name: 安装【HADOOP】集群
+  hosts: hadoop
+  become: yes
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hadoop.yml"
+    - "../../environments/all.yml"
+  roles:
+    - "../../roles/hadoop"

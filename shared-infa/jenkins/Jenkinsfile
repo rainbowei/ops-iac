@@ -1,0 +1,395 @@
+// Terraform/Terragrunt 部署 Pipeline
+// 使用 Active Choices 插件实现参数联动
+// 使用 withCredentials 替代 sshagent (无需额外插件)
+
+properties([
+    parameters([
+        // 环境选择
+        [$class: 'ChoiceParameter',
+            name: 'ENVIRONMENT',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择部署环境',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["prod-soso"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    return ["prod-soso", "prod-ops"]
+                ''']
+            ]
+        ],
+        
+        // 区域选择
+        [$class: 'ChoiceParameter',
+            name: 'REGION',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择区域 (默认东京)',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["ap-northeast-1"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    return ["ap-northeast-1"]
+                ''']
+            ]
+        ],
+        
+        // 资源类型选择 - 根据环境变化
+        [$class: 'CascadeChoiceParameter',
+            name: 'RESOURCE_TYPE',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择资源类型',
+            referencedParameters: 'ENVIRONMENT',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["ec2"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    if (ENVIRONMENT == "prod-soso") {
+                        return ["ec2", "redis", "rds", "msk", "eks", "vpc", "security_groups"]
+                    } else {
+                        return ["ec2", "vpc", "security_groups"]
+                    }
+                ''']
+            ]
+        ],
+        
+        // 子网层级选择 - 根据环境和资源类型变化
+        [$class: 'CascadeChoiceParameter',
+            name: 'SUBNET_LAYER',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择子网层级',
+            referencedParameters: 'ENVIRONMENT,RESOURCE_TYPE',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["backend"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    if (RESOURCE_TYPE == "vpc") {
+                        return ["network"]
+                    } else if (RESOURCE_TYPE == "security_groups") {
+                        if (ENVIRONMENT == "prod-soso") {
+                            return ["backend", "bigdata", "shared"]
+                        } else {
+                            return ["devops-01"]
+                        }
+                    } else if (RESOURCE_TYPE == "eks") {
+                        return ["eks"]
+                    } else if (ENVIRONMENT == "prod-soso") {
+                        if (RESOURCE_TYPE == "ec2") {
+                            return ["backend", "bigdata", "shared"]
+                        } else if (RESOURCE_TYPE == "redis") {
+                            return ["backend", "bigdata"]
+                        } else if (RESOURCE_TYPE == "rds") {
+                            return ["backend", "bigdata", "shared"]
+                        } else if (RESOURCE_TYPE == "msk") {
+                            return ["shared", "bigdata"]
+                        }
+                    } else {
+                        return ["devops-01", "devops-02"]
+                    }
+                    return ["backend"]
+                ''']
+            ]
+        ],
+        
+        // 具体资源选择 - 根据环境、资源类型和子网层级联动
+        [$class: 'CascadeChoiceParameter',
+            name: 'RESOURCE_NAME',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择具体资源',
+            referencedParameters: 'ENVIRONMENT,RESOURCE_TYPE,SUBNET_LAYER',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["app-server-01"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    def resources = []
+                    
+                    // VPC
+                    if (RESOURCE_TYPE == "vpc") {
+                        resources = ["vpc"]
+                    }
+                    
+                    // Security Groups
+                    else if (RESOURCE_TYPE == "security_groups") {
+                        resources = ["security_groups"]
+                    }
+                    
+                    // EKS
+                    else if (RESOURCE_TYPE == "eks") {
+                        resources = ["eks01", "eks02"]
+                    }
+                    
+                    // EC2
+                    else if (RESOURCE_TYPE == "ec2") {
+                        if (ENVIRONMENT == "prod-soso") {
+                            if (SUBNET_LAYER == "backend") {
+                                resources = [
+                                    "app-server-01",
+                                    "message-server",
+                                    "message-push",
+                                    "message-client",
+                                    "ai-tokenbar",
+                                    "opensearch",
+                                    "elasticsearch",
+                                    "crawler/crawler-master",
+                                    "crawler/crawler-master-backup",
+                                    "crawler/crawler-worker",
+                                    "crawler/crawler-worker-backup"
+                                ]
+                            } else if (SUBNET_LAYER == "bigdata") {
+                                resources = [
+                                    "hadoop01",
+                                    "hadoop02",
+                                    "datamart",
+                                    "starrocks",
+                                    "dolphin",
+                                    "collector",
+                                    "ansible",
+                                    "sync/rsync",
+                                    "sync/kafka-sync"
+                                ]
+                            } else if (SUBNET_LAYER == "shared") {
+                                resources = [
+                                    "nacos",
+                                    "xxl-job",
+                                    "nginx",
+                                    "cat",
+                                    "kafkamap",
+                                    "kubectl",
+                                    "kubeboard",
+                                    "nginx-flume",
+                                    "mongo",
+                                    "elasticsearch/user-elasticsearch",
+                                    "elasticsearch/logs-elasticsearch"
+                                ]
+                            }
+                        } else {
+                            if (SUBNET_LAYER == "devops-01") {
+                                resources = [
+                                    "jenkins",
+                                    "jumpserver",
+                                    "terraform",
+                                    "cloudwalker-edr",
+                                    "cloudwalker-hids"
+                                ]
+                            } else if (SUBNET_LAYER == "devops-02") {
+                                resources = [
+                                    "splunk",
+                                    "yunshu"
+                                ]
+                            }
+                        }
+                    }
+                    
+                    // Redis
+                    else if (RESOURCE_TYPE == "redis") {
+                        if (SUBNET_LAYER == "backend") {
+                            resources = [
+                                "redis-ai",
+                                "redis-ai-dify",
+                                "redis-backend-01",
+                                "redis-backend-02",
+                                "redis-backend-users",
+                                "redis-backend-open",
+                                "redis-bar",
+                                "redis-crawler"
+                            ]
+                        } else if (SUBNET_LAYER == "bigdata") {
+                            resources = ["redis-bigdata-datamart"]
+                        }
+                    }
+                    
+                    // RDS
+                    else if (RESOURCE_TYPE == "rds") {
+                        if (SUBNET_LAYER == "backend") {
+                            resources = [
+                                "aurora-ai-dify",
+                                "aurora-backend-users",
+                                "aurora-backend-index",
+                                "aurora-backend-tokenbar",
+                                "aurora-backend-sosovalue"
+                            ]
+                        } else if (SUBNET_LAYER == "bigdata") {
+                            resources = ["aurora-bigdata-metadata"]
+                        } else if (SUBNET_LAYER == "shared") {
+                            resources = ["aurora-shared-xxl-job"]
+                        }
+                    }
+                    
+                    // MSK
+                    else if (RESOURCE_TYPE == "msk") {
+                        if (SUBNET_LAYER == "shared") {
+                            resources = ["middle-kafka"]
+                        } else if (SUBNET_LAYER == "bigdata") {
+                            resources = ["bigdata-kafka"]
+                        }
+                    }
+                    
+                    return resources.isEmpty() ? ["暂无资源"] : resources
+                ''']
+            ]
+        ],
+        
+        // 操作选择
+        [$class: 'ChoiceParameter',
+            name: 'ACTION',
+            choiceType: 'PT_SINGLE_SELECT',
+            description: '选择 Terraform 操作',
+            script: [$class: 'GroovyScript',
+                fallbackScript: [classpath: [], sandbox: true, script: 'return ["plan"]'],
+                script: [classpath: [], sandbox: true, script: '''
+                    return ["plan", "apply", "destroy"]
+                ''']
+            ]
+        ],
+        
+        // 自动批准
+        booleanParam(
+            name: 'AUTO_APPROVE',
+            defaultValue: false,
+            description: '自动批准 (跳过审批步骤，仅用于 apply/destroy)'
+        )
+    ])
+])
+
+pipeline {
+    agent any
+    
+    environment {
+        SSH_CREDENTIALS_ID = 'terraform-server-ssh'
+    }
+    
+    stages {
+        stage('参数验证') {
+            steps {
+                script {
+                    if (params.RESOURCE_NAME == "暂无资源") {
+                        error "❌ 当前选择没有可用资源！"
+                    }
+                    
+                    // 构建完整路径
+                    def resourceTypePath = params.RESOURCE_TYPE
+                    if (params.RESOURCE_TYPE == "vpc") {
+                        env.RESOURCE_PATH = "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/network/vpc"
+                    } else if (params.RESOURCE_TYPE == "security_groups") {
+                        env.RESOURCE_PATH = "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/security_groups"
+                    } else {
+                        env.RESOURCE_PATH = "${TERRAFORM_BASE_PATH}/${params.ENVIRONMENT}/${params.REGION}/${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${params.RESOURCE_NAME}"
+                    }
+                    
+                    echo """
+╔══════════════════════════════════════════════════════════════╗
+║                    Terraform 部署配置                         ║
+╠══════════════════════════════════════════════════════════════╣
+║ 环境:       ${params.ENVIRONMENT}
+║ 区域:       ${params.REGION}
+║ 子网层级:   ${params.SUBNET_LAYER}
+║ 资源类型:   ${params.RESOURCE_TYPE}
+║ 资源名称:   ${params.RESOURCE_NAME}
+║ 操作:       ${params.ACTION}
+╠══════════════════════════════════════════════════════════════╣
+║ 完整路径:   ${env.RESOURCE_PATH}
+╚══════════════════════════════════════════════════════════════╝
+                    """
+                }
+            }
+        }
+        
+        stage('Terragrunt Init') {
+            steps {
+                withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                    sh """
+                        chmod 600 \${SSH_KEY}
+                        ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${env.RESOURCE_PATH} && echo '📁 当前目录:' && pwd && echo '🔄 初始化 Terragrunt...' && export TF_INPUT=0 && export TERRAGRUNT_NON_INTERACTIVE=true && if [ -d .terragrunt-cache ]; then echo '⚡ 使用缓存快速初始化...' && terragrunt init -reconfigure; else terragrunt init; fi"
+                    """
+                }
+            }
+        }
+        
+        stage('Terragrunt Plan') {
+            when {
+                expression { params.ACTION in ['plan', 'apply'] }
+            }
+            steps {
+                withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                    sh """
+                        chmod 600 \${SSH_KEY}
+                        ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${env.RESOURCE_PATH} && echo '📋 执行 Plan...' && export TF_INPUT=0 && export TERRAGRUNT_NON_INTERACTIVE=true && terragrunt plan -out=tfplan"
+                    """
+                }
+            }
+        }
+        
+        stage('等待 Apply 审批') {
+            when {
+                expression { params.ACTION == 'apply' && !params.AUTO_APPROVE }
+            }
+            steps {
+                input message: "确认执行 Terraform Apply?\n\n环境: ${params.ENVIRONMENT}\n资源: ${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${params.RESOURCE_NAME}", ok: '✅ 批准执行'
+            }
+        }
+        
+        stage('Terragrunt Apply') {
+            when {
+                expression { params.ACTION == 'apply' }
+            }
+            steps {
+                withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                    sh """
+                        chmod 600 \${SSH_KEY}
+                        ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${env.RESOURCE_PATH} && echo '🚀 执行 Apply...' && export TF_INPUT=0 && export TERRAGRUNT_NON_INTERACTIVE=true && terragrunt apply -auto-approve tfplan"
+                    """
+                }
+            }
+        }
+        
+        stage('等待 Destroy 审批') {
+            when {
+                expression { params.ACTION == 'destroy' && !params.AUTO_APPROVE }
+            }
+            steps {
+                input message: "⚠️ 警告: 确认执行 Terraform Destroy?\n\n环境: ${params.ENVIRONMENT}\n资源: ${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${params.RESOURCE_NAME}\n\n此操作不可逆！", ok: '🗑️ 确认销毁'
+            }
+        }
+        
+        stage('Terragrunt Destroy') {
+            when {
+                expression { params.ACTION == 'destroy' }
+            }
+            steps {
+                withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                    sh """
+                        chmod 600 \${SSH_KEY}
+                        ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${env.RESOURCE_PATH} && echo '🗑️ 执行 Destroy...' && export TF_INPUT=0 && export TERRAGRUNT_NON_INTERACTIVE=true && terragrunt destroy -auto-approve"
+                    """
+                }
+            }
+        }
+    }
+    
+    post {
+        success {
+            echo """
+╔══════════════════════════════════════════╗
+║       ✅ ${params.ACTION} 操作成功!        ║
+╚══════════════════════════════════════════╝
+资源: ${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${params.RESOURCE_NAME}
+            """
+        }
+        failure {
+            echo """
+╔══════════════════════════════════════════╗
+║       ❌ ${params.ACTION} 操作失败!        ║
+╚══════════════════════════════════════════╝
+资源: ${params.SUBNET_LAYER}/${params.RESOURCE_TYPE}/${params.RESOURCE_NAME}
+请检查日志获取详细错误信息。
+            """
+        }
+        always {
+            script {
+                try {
+                    withCredentials([sshUserPrivateKey(credentialsId: SSH_CREDENTIALS_ID, keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+                        sh """
+                            chmod 600 \${SSH_KEY} 2>/dev/null || true
+                            ssh -o StrictHostKeyChecking=no -i \${SSH_KEY} \${SSH_USER}@\${TERRAFORM_SERVER} "cd ${env.RESOURCE_PATH} 2>/dev/null && rm -f tfplan" 2>/dev/null || true
+                        """
+                    }
+                } catch (Exception e) {
+                    echo "清理临时文件时出错 (可忽略)"
+                }
+            }
+        }
+    }
+}

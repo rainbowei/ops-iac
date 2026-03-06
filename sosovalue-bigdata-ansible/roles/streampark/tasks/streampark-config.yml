@@ -1,0 +1,28 @@
+---
+- name: 配置【STREAMPARK】的【config.yaml】
+  template:
+    src: config.j2.yaml
+    dest: /opt/softs/streampark/conf/config.yaml
+    owner: "{{ STREAMPARK_SYSTEM_USER }}"
+    group: "{{ STREAMPARK_SYSTEM_GROUP }}"
+
+- name: 配置【STREAMPARK】的【logback-spring.xml】
+  template:
+    src: logback-spring.j2.xml
+    dest: /opt/softs/streampark/conf/logback-spring.xml
+    owner: "{{ STREAMPARK_SYSTEM_USER }}"
+    group: "{{ STREAMPARK_SYSTEM_GROUP }}"
+
+- name: 配置【STREAMPARK】的【jvm_opts.sh】
+  template:
+    src: jvm_opts.j2.sh
+    dest: /opt/softs/streampark/bin/jvm_opts.sh
+    owner: "{{ STREAMPARK_SYSTEM_USER }}"
+    group: "{{ STREAMPARK_SYSTEM_GROUP }}"
+
+- name: 配置【STREAMPARK】的【streampark.sh】
+  template:
+    src: streampark.j2.sh
+    dest: /opt/softs/streampark/bin/streampark.sh
+    owner: "{{ STREAMPARK_SYSTEM_USER }}"
+    group: "{{ STREAMPARK_SYSTEM_GROUP }}"

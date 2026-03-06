@@ -1,0 +1,29 @@
+---
+- name: 启动【STREAMPARK】集群
+  hosts: streampark
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/streampark.yml"
+    - "../../environments/all.yml"
+  tasks:
+    - name: 检查【StreamPark】进程
+      shell: |
+        sudo su - {{ STREAMPARK_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep org.apache.streampark.console.StreamParkConsoleBootstrap | wc -l
+        '
+      register: streampark_process
+      ignore_errors: yes
+
+    - name: 启动【StreamPark】服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+        HADOOP_HOME: /opt/softs/hadoop
+        HADOOP_CONF_DIR: /opt/softs/hadoop/etc/hadoop
+        FLINK_HOME: /opt/softs/flink
+      shell: |
+        sudo su - {{ STREAMPARK_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/streampark.sh
+          cd /opt/softs/streampark/bin
+          /opt/softs/streampark/bin/startup.sh
+        '
+      when:
+        - streampark_process.stdout == '0'

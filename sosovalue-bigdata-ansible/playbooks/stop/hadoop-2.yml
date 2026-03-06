@@ -1,0 +1,9 @@
+---
+- name: 停止【HADOOP】离线计算集群
+  hosts: hadoop-2
+  become: yes
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hadoop-2.yml"
+    - "../../environments/all.yml"
+  roles:
+    - "../../roles/hadoop-stop"

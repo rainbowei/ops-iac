@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="configuration.xsl"?>
+<configuration>
+    <!-- 默认文件系统 -->
+    <property>
+        <name>hbase.rootdir</name>
+        <value>hdfs://{{ HADOOP_HDFS_HA }}/hbase</value>
+    </property>
+    <property>
+        <name>hbase.wal.dir</name>
+        <value>hdfs://{{ HADOOP_HDFS_HA }}/hbase-wal</value>
+    </property>
+    <property>
+        <name>hbase.cluster.distributed</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>zookeeper.znode.parent</name>
+        <value>/{{ HBASE_ZKN }}</value>
+    </property>
+    <property>
+        <name>hbase.zookeeper.quorum</name>
+        <value>{{ groups['zookeeper'] | map('regex_replace', '^', '') | join(',') }}</value>
+    </property>
+    <property>
+        <name>hbase.zookeeper.property.clientPort</name>
+        <value>2181</value>
+    </property>
+    <property>
+        <name>hbase.regionserver.hostname</name>
+        <value>{{ inventory_hostname }}</value>
+    </property>
+    <property>
+        <name>hbase.regionserver.port</name>
+        <value>16020</value>
+    </property>
+    <property>
+        <name>hbase.master.port</name>
+        <value>16000</value>
+    </property>
+    <property>
+        <name>hbase.hregion.max.filesize</name>
+        <value>1073741824</value>
+    </property>
+    <property>
+        <name>hbase.master.loadbalance.enabled</name>
+        <value>true</value>
+    </property>
+    <property>
+        <name>hbase.unsafe.stream.capability.enforce</name>
+        <value>false</value>
+    </property>
+</configuration>

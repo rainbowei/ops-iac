@@ -1,0 +1,35 @@
+---
+- name: 初始【DOLPHIN】环境
+  hosts: dolphin
+  become: yes
+  vars:
+    SYSTEM_GROUP: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    SYSTEM_USER: "{{ DOLPHIN_SYSTEM_USER }}"
+    SYSTEM_SUDO: "{{ DOLPHIN_SYSTEM_SUDO if DOLPHIN_SYSTEM_SUDO is defined else True }}"
+    HOSTS_NAME: "dolphin"
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/dolphin.yml"
+    - "../../environments/all.yml"
+  pre_tasks:
+    - name: 检查【{{ SYSTEM_USER }}】用户
+      command: getent passwd {{ SYSTEM_USER }}
+      register: user_check_result
+      ignore_errors: yes
+      failed_when: no
+    - name: 用户【{{ SYSTEM_USER }}】状态
+      set_fact:
+        user_check_exist: "{{ user_check_result.rc == 0 }}"
+  roles:
+    - role: "../../roles/user"
+      when: not user_check_exist
+    - "../../roles/common"
+
+- name: 安装【DOLPHIN】集群
+  hosts: dolphin
+  become: yes
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/dolphin.yml"
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hadoop{{ '-' + (HADOOP_GROUP | string) if HADOOP_GROUP is defined else '' }}.yml"
+    - "../../environments/all.yml"
+  roles:
+    - "../../roles/dolphin"

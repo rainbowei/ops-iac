@@ -1,0 +1,13 @@
+---
+- name: 重启【HADOOP-HA】集群
+  hosts: hadoop
+  become: yes
+  serial: 1  # 逐台进行
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hadoop.yml"
+    - "../../environments/all.yml"
+  roles:
+    - role: "../../roles/hadoop-ha-restart"
+      when:
+        - inventory_hostname in groups[HADOOP_RESOURCEMANAGER] or
+          inventory_hostname in groups[HADOOP_NAMENODE]

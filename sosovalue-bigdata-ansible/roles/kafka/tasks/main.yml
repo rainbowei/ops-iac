@@ -1,0 +1,22 @@
+---
+- name: 目录【{{ BASE }}/logs/kafka】检测
+  file:
+    path: "{{ BASE }}/logs/kafka"
+    state: directory
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/data/kafka】检测
+  file:
+    path: "{{ BASE }}/data/kafka"
+    state: directory
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 安装【KAFKA】组件
+  include_tasks: kafka.yml
+
+- name: 配置【KAFKA】组件
+  include_tasks: kafka-config.yml

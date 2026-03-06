@@ -1,0 +1,72 @@
+ENV: "{{ lookup('env', 'TARGET_ENV') }}"
+
+BASE: "{{ lookup('env', 'TARGET_BASE') }}"
+
+ARCH_TAR: "{{ '-' + (ARCH | string) if ARCH is defined else '' }}.tar.gz"
+
+BIGDATA_SYSTEM_GROUP: bigdata
+
+JAVA_TAR: "{{ JAVA_TARGET_TAR | default('jdk-8u441-linux') }}{{ ARCH_TAR }}"
+JAVA_DIR: "{{ JAVA_TARGET_DIR | default('jdk1.8.0_441') }}"
+
+ZOOKEEPER_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+ZOOKEEPER_SYSTEM_USER: zookeeper
+ZOOKEEPER_TAR: "apache-zookeeper-3.8.4-bin.tar.gz"
+ZOOKEEPER_DIR: "apache-zookeeper-3.8.4-bin"
+
+HADOOP_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+HADOOP_SYSTEM_USER: hadoop
+HADOOP_TAR: "hadoop-3.4.1{{ ARCH_TAR }}"
+HADOOP_DIR: "hadoop-3.4.1"
+HADOOP_HDFS_HA: "{{ ENV | lower }}-bd{{ (HADOOP_GROUP | default('')) }}-hdfs-ha"
+HADOOP_YARN_HA: "{{ ENV | lower }}-bd{{ (HADOOP_GROUP | default('')) }}-yarn-ha"
+HADOOP_NAMENODE: "{{ 'namenode-' + (HADOOP_GROUP | string) if HADOOP_GROUP is defined else 'namenode' }}"
+HADOOP_JOURNALNODE: "{{ 'journalnode-' + (HADOOP_GROUP | string) if HADOOP_GROUP is defined else 'journalnode' }}"
+HADOOP_DATANODE: "{{ 'datanode-' + (HADOOP_GROUP | string) if HADOOP_GROUP is defined else 'datanode' }}"
+HADOOP_RESOURCEMANAGER: "{{ 'resourcemanager-' + (HADOOP_GROUP | string) if HADOOP_GROUP is defined else 'resourcemanager' }}"
+HADOOP_NODEMANAGER: "{{ 'nodemanager-' + (HADOOP_GROUP | string) if HADOOP_GROUP is defined else 'nodemanager' }}"
+HADOOP_JOBHISTORY: "{{ 'jobhistory-' + (HADOOP_GROUP | string) if HADOOP_GROUP is defined else 'jobhistory' }}"
+HADOOP_NODE: "{{ 'hadoop-' + (HADOOP_GROUP | string) if HADOOP_GROUP is defined else 'hadoop' }}"
+
+HBASE_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+HBASE_SYSTEM_USER: hbase
+HBASE_TAR: "hbase-2.6.1-hadoop3-bin.tar.gz"
+HBASE_DIR: "hbase-2.6.1-hadoop3"
+HBASE_ZKN: "{{ ENV | lower }}-bd{{ (HADOOP_GROUP | default('')) }}-hbase"
+
+STARROCKS_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+STARROCKS_SYSTEM_USER: starrocks
+STARROCKS_TAR: "StarRocks-3.1.17-centos{{ ARCH_TAR }}"
+STARROCKS_DIR: "StarRocks-3.1.17-centos-{{ ARCH }}"
+
+FLINK_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+FLINK_SYSTEM_USER: flink
+FLINK_TAR: "flink-1.17.2-bin-scala_2.12.tgz"
+FLINK_DIR: "flink-1.17.2"
+
+SPARK_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+SPARK_SYSTEM_USER: spark
+SPARK_TAR: "{{ SPARK_TARGET_TAR | default('spark-3.2.4') }}.tar.gz"
+SPARK_DIR: "{{ SPARK_TARGET_DIR | default('spark-3.2.4') }}"
+
+COLLECTOR_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+COLLECTOR_SYSTEM_USER: collector
+DATAX_TAR: "datax_v202309.tar.gz"
+DATAX_DIR: "datax_v202309"
+
+STREAMPARK_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+STREAMPARK_SYSTEM_USER: streampark
+STREAMPARK_TAR: "apache-streampark_2.12-2.1.5-incubating-bin.tar.gz"
+STREAMPARK_DIR: "apache-streampark_2.12-2.1.5-incubating-bin"
+
+DOLPHIN_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+DOLPHIN_SYSTEM_USER: dolphin
+DOLPHIN_TAR: "apache-dolphinscheduler-3.2.2-bin.tar.gz"
+DOLPHIN_DIR: "apache-dolphinscheduler-3.2.2-bin"
+
+KAFKA_SYSTEM_GROUP: "{{ BIGDATA_SYSTEM_GROUP }}"
+KAFKA_SYSTEM_USER: kafka
+KAFKA_TAR: "kafka_2.12-3.9.0.tgz"
+KAFKA_DIR: "kafka_2.12-3.9.0"
+KAFKA_MAP_TAR: "kafka-map-1.3.3.tar.gz"
+KAFKA_MAP_DIR: "kafka-map-1.3.3"

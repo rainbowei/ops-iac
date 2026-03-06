@@ -1,0 +1,10 @@
+# 【HADOOP】 环境变量配置
+export HADOOP_HOME=/opt/softs/hadoop
+export HADOOP_CONF_DIR=$HADOOP_HOME/etc/hadoop
+export HADOOP_COMMON_LIB_NATIVE_DIR=$HADOOP_HOME/lib/native
+export HADOOP_LOG_DIR=/opt/logs/hadoop
+export PATH=$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH
+export HADOOP_CLASSPATH=`hadoop classpath`
+export LD_LIBRARY_PATH=$HADOOP_COMMON_LIB_NATIVE_DIR:$LD_LIBRARY_PATH
+export HADOOP_USER_NAME={{ HADOOP_SYSTEM_USER }}
+export HADOOP_OPTS="$HADOOP_OPTS -Djava.library.path=$HADOOP_COMMON_LIB_NATIVE_DIR"

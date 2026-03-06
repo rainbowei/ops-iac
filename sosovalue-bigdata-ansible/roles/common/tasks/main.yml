@@ -1,0 +1,57 @@
+---
+- name: 目录【{{ BASE }}/softs】检测
+  file:
+    path: "{{ BASE }}/softs"
+    state: directory
+    group: "{{ SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/tools】检测
+  file:
+    path: "{{ BASE }}/tools"
+    state: directory
+    group: "{{ SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/data】检测
+  file:
+    path: "{{ BASE }}/data"
+    state: directory
+    group: "{{ SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 目录【{{ BASE }}/logs】检测
+  file:
+    path: "{{ BASE }}/logs"
+    state: directory
+    group: "{{ SYSTEM_GROUP }}"
+    mode: '0775'
+
+- name: 优化【SYSTEM】环境
+  include_tasks: system.yml
+  when: SYS_IGNORE is not defined or not SYS_IGNORE
+
+- name: 安装【JDK】组件
+  include_tasks: java.yml
+  when: JDK_IGNORE is not defined or not JDK_IGNORE
+
+- name: 加载环境变量
+  ansible.builtin.shell:
+    cmd: "source /etc/profile && sysctl -p"
+    executable: /bin/bash
+  become: yes
+
+- name: 配置【/etc/hosts】依赖
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for group in groups[item.group] %}
+      {{ hostvars[group].ansible_host }}	{{ group }}
+      {% endfor %}
+    marker_begin: "BEGIN {{ item.name }} HOSTS"
+    marker_end: "END {{ item.name }} HOSTS"
+    create: yes
+  loop: "{{ COMMON_HOSTS }}"
+  loop_control:
+    loop_var: item
+  when: (COMMON_HOSTS | default(0))

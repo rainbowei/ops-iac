@@ -1,0 +1,152 @@
+---
+- name: 配置【DOLPHIN】的【/etc/hosts - ZooKeeper】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for zookeeper in groups['zookeeper'] %}
+      {{ hostvars[zookeeper].ansible_host }}	{{ zookeeper }}
+      {% endfor %}
+    marker_begin: "BEGIN ZOOKEEPER HOSTS"
+    marker_end: "END ZOOKEEPER HOSTS"
+    create: yes
+  when: DOLPHIN_REGISTRY_TYPE is not defined or DOLPHIN_REGISTRY_TYPE == 'zookeeper'
+
+- name: 配置【DOLPHIN】的【/etc/hosts - Hadoop】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for hadoop in groups[HADOOP_NODE] %}
+      {{ hostvars[hadoop].ansible_host }}	{{ hadoop }}
+      {% endfor %}
+    marker_begin: "BEGIN DOLPHIN[{{ HADOOP_NODE }}] HOSTS"
+    marker_end: "END DOLPHIN[{{ HADOOP_NODE }}] HOSTS"
+    create: yes
+  when: DOLPHIN_STORAGE_TYPE is not defined or DOLPHIN_STORAGE_TYPE == 'HDFS'
+
+- name: 配置【DOLPHIN】的【/etc/hosts - Dolphin】
+  blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for dolphin in groups['dolphin'] %}
+      {{ hostvars[dolphin].ansible_host }}	{{ dolphin }}
+      {% endfor %}
+    marker_begin: "BEGIN DOLPHIN HOSTS"
+    marker_end: "END DOLPHIN HOSTS"
+    create: yes
+
+- name: 配置【DOLPHIN】免密登录【/home/{{ DOLPHIN_SYSTEM_USER }}/.ssh/authorized_keys】
+  lineinfile:
+    path: /home/{{ DOLPHIN_SYSTEM_USER }}/.ssh/authorized_keys
+    line: "{{ DOLPHIN_PUBLICKEY }}"
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    create: yes
+
+- name: 检查【DOLPHIN】私钥【/home/{{ DOLPHIN_SYSTEM_USER }}/.ssh/id_rsa】
+  stat:
+    path: /home/{{ DOLPHIN_SYSTEM_USER }}/.ssh/id_rsa
+  register: key_stat
+
+- name: 配置【DOLPHIN】公钥【/home/{{ DOLPHIN_SYSTEM_USER }}/.ssh/id_rsa.pub】
+  ansible.builtin.copy:
+    dest: /home/{{ DOLPHIN_SYSTEM_USER }}/.ssh/id_rsa.pub
+    content: "{{ DOLPHIN_PUBLICKEY }}"
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    mode: '0644'
+  when: (inventory_hostname in groups['dolphin-master']) or (not key_stat.stat.exists)
+
+- name: 配置【DOLPHIN】私钥【/home/{{ DOLPHIN_SYSTEM_USER }}/.ssh/id_rsa】
+  ansible.builtin.copy:
+    dest: /home/{{ DOLPHIN_SYSTEM_USER }}/.ssh/id_rsa
+    content: |
+      {{ DOLPHIN_PRIVATEKEY | b64decode }}
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    mode: '0600'
+  when: (inventory_hostname in groups['dolphin-master']) or (not key_stat.stat.exists)
+
+- name: 配置【DOLPHIN】的【bin/dolphinscheduler-daemon.j2.sh】
+  template:
+    src: dolphinscheduler-daemon.j2.sh
+    dest: "{{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh"
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+
+- name: 检查【DOLPHIN】的【bin/env/dolphinscheduler_env.sh】
+  template:
+    src: dolphinscheduler_env.j2.sh
+    dest: "{{ BASE }}/softs/dolphin/bin/env/dolphinscheduler_env.sh"
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+
+- name: 检查【DOLPHIN】的【libs/mysql-connector-j-8.0.33.jar】
+  copy:
+    src: ../../common/files/drivers/mysql-connector-j-8.0.33.jar
+    dest: "{{ BASE }}/softs/dolphin/libs/mysql-connector-j-8.0.33.jar"
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    mode: '0644'
+
+- name: 设置【DOLPHIN】组件配置源路径变量
+  set_fact:
+    template_src: >-
+      {% if item.1.src == '~' %}
+        {{ item.0.name }}/{{ item.1.dest | regex_replace('\.([^./]+)$', '.j2.\1') }}
+      {% elif item.1.src | length > 0 %}
+        {{ item.1.src }}/{{ item.1.dest | basename | regex_replace('\.([^./]+)$', '.j2.\1') }}
+      {% else %}
+        {{ item.1.dest | basename | regex_replace('\.([^./]+)$', '.j2.\1') }}
+      {% endif %}
+  loop: "{{ DOLPHIN_CONFIGS | subelements('config') }}"
+  loop_control:
+    label: "{{ item.0.role }} → {{ item.1.dest }}"
+  register: DOLPHIN_CONFIG_TEMPLATE_VARS
+
+- name: 配置【DOLPHIN】组件配置文件
+  template:
+    src: "{{ item.ansible_facts.template_src | trim }}"
+    dest: "{{ BASE }}/softs/dolphin/{{ item.item.0.name }}/{{ item.item.1.dest }}"
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+  loop: "{{ DOLPHIN_CONFIG_TEMPLATE_VARS.results }}"
+  loop_control:
+    label: "{{ item.item.0.role }} → {{ item.item.1.dest }}"
+
+- name: 检查【DOLPHIN】数据库初始状态
+  stat:
+    path: "{{ BASE }}/data/dolphin/.db"
+  register: dolphin_db_check
+  changed_when: false
+  when:
+    - inventory_hostname == groups['dolphin-master'][0]
+    - (DOLPHIN_METADATA_INIT is not defined) or ((DOLPHIN_METADATA_INIT | bool) is true)
+
+- name: 执行【DOLPHIN】数据库初始化操作
+  environment:
+    JAVA_HOME: "{{ BASE }}/softs/java"
+    DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+    DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+  args:
+    executable: /bin/bash
+  shell: |
+    source /etc/profile.d/dolphin.sh
+    cd {{ BASE }}/softs/dolphin/tools/bin
+    bash {{ BASE }}/softs/dolphin/tools/bin/upgrade-schema.sh
+  register: dolphin_db_result
+  failed_when:
+    - dolphin_db_result.rc != 0
+  when:
+    - inventory_hostname == groups['dolphin-master'][0]
+    - not (dolphin_db_check.stat.exists | default(true))
+
+- name: 记录【DOLPHIN】数据库初始化操作
+  copy:
+    content: |
+      initial_time={{ ansible_date_time.iso8601 }}
+    dest: "{{ BASE }}/data/dolphin/.db"
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+  when:
+    - inventory_hostname == groups['dolphin-master'][0]
+    - (dolphin_db_result is defined) and (dolphin_db_result is changed)

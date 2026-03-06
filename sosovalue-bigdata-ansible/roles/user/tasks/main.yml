@@ -1,0 +1,37 @@
+---
+- name: 新增系统分组：{{ SYSTEM_GROUP }}
+  group:
+    name: "{{ SYSTEM_GROUP }}"
+    state: present
+  when:
+    - inventory_hostname == (
+      groups[HOSTS_NAME] |
+      map('extract', hostvars) |
+      selectattr('ansible_host', 'equalto', hostvars[inventory_hostname]['ansible_host']) |
+      map(attribute='inventory_hostname') |
+      list | first
+      )
+
+- name: 新增系统用户：{{ SYSTEM_USER }}
+  user:
+    name: "{{ SYSTEM_USER }}"
+    group: "{{ SYSTEM_GROUP }}"
+    shell: /bin/bash
+    home: "/home/{{ SYSTEM_USER }}"
+    create_home: yes
+  when:
+    - inventory_hostname == (
+      groups[HOSTS_NAME] |
+      map('extract', hostvars) |
+      selectattr('ansible_host', 'equalto', hostvars[inventory_hostname]['ansible_host']) |
+      map(attribute='inventory_hostname') |
+      list | first
+      )
+
+- name: 系统管理权限：/etc/sudoers.d/{{ SYSTEM_USER }}
+  lineinfile:
+    path: "/etc/sudoers.d/{{ SYSTEM_USER }}"
+    line: "{{ SYSTEM_USER }} ALL=(ALL) NOPASSWD: ALL"
+    mode: '0640'
+    create: yes
+  when: (SYSTEM_SUDO is defined) and (SYSTEM_SUDO | bool)

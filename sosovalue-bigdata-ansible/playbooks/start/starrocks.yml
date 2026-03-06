@@ -1,0 +1,91 @@
+---
+- name: 启动【STARROCKS】集群
+  hosts: starrocks
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/starrocks.yml"
+    - "../../environments/all.yml"
+  tasks:
+    - name: 检查【StarRocks】的【FE】进程
+      shell: |
+        sudo su - {{ STARROCKS_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep com.starrocks.StarRocksFE | wc -l
+        '
+      register: starrocks_fe_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['starrocks-follow']
+
+    - name: 启动【StarRocks】的【FE - Leader】服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+      shell: |
+        sudo su - {{ STARROCKS_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/starrocks.sh
+          cd /opt/softs/starrocks/fe/bin
+          /opt/softs/starrocks/fe/bin/start_fe.sh --daemon
+        '
+      when:
+        - inventory_hostname == groups['starrocks-follow'][0]
+        - starrocks_fe_process.stdout == '0'
+
+    - name: 检查【StarRocks】的【FE - Follow】初始状态
+      stat:
+        path: "/opt/data/starrocks/fe/bdb"
+      register: starrocks_helper_check
+      changed_when: false
+      when:
+        - inventory_hostname in groups['starrocks-follow']
+        - inventory_hostname != groups['starrocks-follow'][0]
+
+    - name: 启动【StarRocks】的【FE - Follow】初始服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+      shell: |
+        sudo su - {{ STARROCKS_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/starrocks.sh
+          cd /opt/softs/starrocks/fe/bin
+          /opt/softs/starrocks/fe/bin/start_fe.sh --helper {{ groups['starrocks-follow'][0] }}:9010 --daemon
+        '
+      when:
+        - inventory_hostname in groups['starrocks-follow']
+        - inventory_hostname != groups['starrocks-follow'][0]
+        - starrocks_fe_process.stdout == '0'
+        - not starrocks_helper_check.stat.exists
+
+    - name: 启动【StarRocks】的【FE - Follow】从属服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+      shell: |
+        sudo su - {{ STARROCKS_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/starrocks.sh
+          cd /opt/softs/starrocks/fe/bin
+          /opt/softs/starrocks/fe/bin/start_fe.sh --daemon
+        '
+      when:
+        - inventory_hostname in groups['starrocks-follow']
+        - inventory_hostname != groups['starrocks-follow'][0]
+        - starrocks_fe_process.stdout == '0'
+        - starrocks_helper_check.stat.exists
+
+    - name: 检查【StarRocks】的【BE】进程
+      shell: |
+        sudo su - {{ STARROCKS_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep be/lib/starrocks_be | wc -l
+        '
+      register: starrocks_be_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['starrocks-backend']
+
+    - name: 启动【StarRocks】的【BE】服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+      shell: |
+        sudo su - {{ STARROCKS_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/starrocks.sh
+          cd /opt/softs/starrocks/be/bin
+          /opt/softs/starrocks/be/bin/start_be.sh --daemon
+        '
+      when:
+        - inventory_hostname in groups['starrocks-backend']
+        - starrocks_be_process.stdout == '0'

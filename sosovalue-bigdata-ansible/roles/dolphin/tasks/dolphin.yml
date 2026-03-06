@@ -1,0 +1,37 @@
+---
+- name: 复制【DOLPHIN】到【/tmp】目录
+  copy:
+    src: "{{ DOLPHIN_TAR }}"
+    dest: /tmp/
+    mode: '0644'
+
+- name: 解压【DOLPHIN】安装包
+  unarchive:
+    src: "/tmp/{{ DOLPHIN_TAR }}"
+    dest: "{{ BASE }}/softs/"
+    remote_src: yes
+    creates: "{{ BASE }}/softs/{{ DOLPHIN_DIR }}"  # 修改为解压后实际目录
+
+- name: 设置【DOLPHIN】属主
+  file:
+    path: "{{ BASE }}/softs/{{ DOLPHIN_DIR }}"
+    state: directory
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    recurse: yes
+
+- name: 创建【DOLPHIN】软链接
+  file:
+    src: "{{ BASE }}/softs/{{ DOLPHIN_DIR }}"
+    dest: "{{ BASE }}/softs/dolphin"
+    state: link
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+
+- name: 复制【DOLPHIN】环境变量配置
+  template:
+    src: dolphin.j2.sh
+    dest: /etc/profile.d/dolphin.sh
+    owner: "{{ DOLPHIN_SYSTEM_USER }}"
+    group: "{{ DOLPHIN_SYSTEM_GROUP }}"
+    mode: '0644'

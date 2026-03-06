@@ -1,0 +1,279 @@
+# ============================================================
+# 夜莺(N9E) 告警语音回调服务 - Kubernetes 部署配置
+# ============================================================
+#
+# 部署步骤:
+# 1. 修改 Secret 中的 API Key
+# 2. 修改 ConfigMap 中的联系人
+# 3. kubectl apply -f deployment.yaml
+#
+# 夜莺告警规则回调配置:
+#   http://n9e-alert-webhook.n9e.svc.cluster.local:8080/webhook/n9e
+#
+# ============================================================
+
+---
+# Secret - 语音告警 API Key
+apiVersion: v1
+kind: Secret
+metadata:
+  name: n9e-alert-webhook-secrets
+  namespace: n9e
+type: Opaque
+stringData:
+  # ⚠️ 请替换为实际的 API Key
+  outbound-call-api-key: "U54TqtFx3n8tFt5G58Z4nxoPSbbNI_Z4PF2Mvc6Frvc"
+
+---
+# ConfigMap - 告警联系人配置
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: n9e-alert-webhook-config
+  namespace: n9e
+data:
+  # 格式: 姓名:手机号:区域,姓名:手机号:区域
+  # 区域: cn(中国大陆), hk(香港), us(美国), jp(日本)
+  # ⚠️ 请替换为实际的联系人信息
+  contacts: "张三:13800138001:cn,李四:13800138002:cn"
+  
+  # 触发语音告警的最高级别 (1=仅一级告警, 2=一级和二级, 3=所有级别)
+  voice-alert-max-severity: "1"
+
+  # username -> 联系人映射（JSON）
+  # 用于实现“不同告警规则 -> 不同人电话通知”
+  #
+  # 在夜莺规则附加信息(annotations/AnnotationsJSON)里写任意一种前缀即可：
+  #   call_user1=samson
+  #   call_user2=coin
+  #   call_user3=jeff
+  # 或者：
+  #   alert_user1=samson
+  #   alert_user2=coin
+  #
+  # 然后在这里配置 samson/coin/jeff 对应手机号
+  # 示例：
+  # {
+  #   "samson":{"name":"Samson","mobile":"13800138001","region":"cn"},
+  #   "coin":{"name":"Coin","mobile":"13800138002","region":"cn"}
+  # }
+  user-phone-map: '{
+    "samson":{"name":"Samson","mobile":"18272509437","region":"cn"},
+    "vincent":{"name":"Vincent","mobile":"18239881788","region":"cn"},
+    "camel":{"name":"Camel","mobile":"15016717389","region":"cn"},
+    "issing":{"name":"Issing","mobile":"18926169322","region":"cn"}
+  }'
+
+---
+# Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n9e-alert-webhook
+  namespace: n9e
+  labels:
+    app: n9e-alert-webhook
+    app.kubernetes.io/name: n9e-alert-webhook
+    app.kubernetes.io/component: alert-callback
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: n9e-alert-webhook
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: n9e-alert-webhook
+        app.kubernetes.io/name: n9e-alert-webhook
+      annotations:
+        prometheus.io/scrape: "false"
+    spec:
+      containers:
+        - name: webhook
+          # ⚠️ 请替换为你的镜像仓库地址
+          image:  prod-sosovalue-registry-vpc.ap-northeast-1.cr.aliyuncs.com/base/alert-service:v1.0.3
+          imagePullPolicy: Always
+          command: ["gunicorn"]
+          args:
+            - "--bind"
+            - "0.0.0.0:8080"
+            - "--workers"
+            - "2"
+            - "--threads"
+            - "4"
+            - "--timeout"
+            - "30"
+            - "--access-logfile"
+            - "-"
+            - "--error-logfile"
+            - "-"
+            - "n9e_webhook_handler:app"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: OUTBOUND_CALL_API_URL
+              value: "https://out-call.sosovalue.io/api/v1/outbound-call"
+            - name: OUTBOUND_CALL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: n9e-alert-webhook-secrets
+                  key: outbound-call-api-key
+            - name: ALERT_CONTACTS
+              valueFrom:
+                configMapKeyRef:
+                  name: n9e-alert-webhook-config
+                  key: contacts
+            - name: VOICE_ALERT_MAX_SEVERITY
+              valueFrom:
+                configMapKeyRef:
+                  name: n9e-alert-webhook-config
+                  key: voice-alert-max-severity
+            - name: LOG_LEVEL
+              value: "INFO"
+            - name: N9E_USERNAME_PHONE_MAP
+              valueFrom:
+                configMapKeyRef:
+                  name: n9e-alert-webhook-config
+                  key: user-phone-map
+            # 当规则里没有 user1/user2...（或都映射不到手机号）时，是否回退到 ALERT_CONTACTS
+            - name: N9E_FALLBACK_TO_DEFAULT_CONTACTS
+              value: "true"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      # 反亲和性 - 分散到不同节点
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: n9e-alert-webhook
+                topologyKey: kubernetes.io/hostname
+      # 镜像拉取密钥 (如需私有仓库)
+      # imagePullSecrets:
+      #   - name: regcred
+
+---
+# Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: n9e-alert-webhook
+  namespace: n9e
+  labels:
+    app: n9e-alert-webhook
+spec:
+  selector:
+    app: n9e-alert-webhook
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+  type: ClusterIP
+
+---
+# PodDisruptionBudget - 确保高可用
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: n9e-alert-webhook-pdb
+  namespace: n9e
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: n9e-alert-webhook
+
+---
+# ============================================================
+# 可选: Ingress (如果需要从集群外部访问)
+# ============================================================
+# apiVersion: networking.k8s.io/v1
+# kind: Ingress
+# metadata:
+#   name: n9e-alert-webhook-ingress
+#   namespace: n9e
+#   annotations:
+#     kubernetes.io/ingress.class: nginx
+#     nginx.ingress.kubernetes.io/ssl-redirect: "true"
+# spec:
+#   tls:
+#     - hosts:
+#         - n9e-alert.your-domain.com
+#       secretName: n9e-alert-webhook-tls
+#   rules:
+#     - host: n9e-alert.your-domain.com
+#       http:
+#         paths:
+#           - path: /webhook/n9e
+#             pathType: Prefix
+#             backend:
+#               service:
+#                 name: n9e-alert-webhook
+#                 port:
+#                   number: 8080
+
+---
+# ============================================================
+# 可选: HPA - 自动扩缩容
+# ============================================================
+# apiVersion: autoscaling/v2
+# kind: HorizontalPodAutoscaler
+# metadata:
+#   name: n9e-alert-webhook-hpa
+#   namespace: n9e
+# spec:
+#   scaleTargetRef:
+#     apiVersion: apps/v1
+#     kind: Deployment
+#     name: n9e-alert-webhook
+#   minReplicas: 2
+#   maxReplicas: 5
+#   metrics:
+#     - type: Resource
+#       resource:
+#         name: cpu
+#         target:
+#           type: Utilization
+#           averageUtilization: 70

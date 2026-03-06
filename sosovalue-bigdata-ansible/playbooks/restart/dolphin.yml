@@ -1,0 +1,195 @@
+---
+- name: 重启【DOLPHIN】集群
+  hosts: dolphin
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/dolphin.yml"
+    - "../../environments/all.yml"
+  serial: 1  # 逐台进行
+  tasks:
+    - name: 检查【Dolphin】的【Master】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.server.master.MasterServer | wc -l
+      register: dolphin_master_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['dolphin-master']
+
+    - name: 停止【Dolphin】的【Master】进程
+      become: yes
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      ansible.builtin.shell: "{{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh stop master-server"
+      args:
+        chdir: "{{ BASE }}/softs/dolphin/bin"
+      when:
+        - inventory_hostname in groups['dolphin-master']
+        - dolphin_master_process.stdout != '0'
+
+    - name: 等待【Dolphin】的【Master】停止
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.server.master.MasterServer | wc -l
+      register: check_master_stopped
+      until: check_master_stopped.stdout == '0'
+      retries: 10
+      delay: 3
+      when:
+        - inventory_hostname in groups['dolphin-master']
+        - dolphin_master_process.stdout != '0'
+
+    - name: 启动【Dolphin】的【Master】进程
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      shell: |
+        sudo su - {{ DOLPHIN_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/dolphin.sh
+          cd {{ BASE }}/softs/dolphin/bin
+          {{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh start master-server
+        '
+      when:
+        - inventory_hostname in groups['dolphin-master']
+        - dolphin_master_process.stdout == '0' or check_master_stopped.stdout == '0'
+
+    - name: 检查【Dolphin】的【Worker】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.server.worker.WorkerServer | wc -l
+      register: dolphin_worker_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['dolphin-worker']
+
+    - name: 停止【Dolphin】的【Worker】进程
+      become: yes
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      ansible.builtin.shell: "{{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh stop worker-server"
+      args:
+        chdir: "{{ BASE }}/softs/dolphin/bin"
+      when:
+        - inventory_hostname in groups['dolphin-worker']
+        - dolphin_worker_process.stdout != '0'
+
+    - name: 等待【Dolphin】的【Worker】停止
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.server.worker.WorkerServer | wc -l
+      register: check_worker_stopped
+      until: check_worker_stopped.stdout == "0"
+      retries: 10
+      delay: 3
+      when:
+        - inventory_hostname in groups['dolphin-worker']
+        - dolphin_worker_process.stdout != '0'
+
+    - name: 启动【Dolphin】的【Worker】进程
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      shell: |
+        sudo su - {{ DOLPHIN_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/dolphin.sh
+          cd {{ BASE }}/softs/dolphin/bin
+          {{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh start worker-server
+        '
+      when:
+        - inventory_hostname in groups['dolphin-worker']
+        - dolphin_worker_process.stdout == '0' or check_worker_stopped.stdout == "0"
+
+    - name: 检查【Dolphin】的【Alert】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.alert.AlertServer | wc -l
+      register: dolphin_alert_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['dolphin-alert']
+
+    - name: 停止【Dolphin】的【Alert】进程
+      become: yes
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      ansible.builtin.shell: "{{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh stop alert-server"
+      args:
+        chdir: "{{ BASE }}/softs/dolphin/bin"
+      when:
+        - inventory_hostname in groups['dolphin-alert']
+        - dolphin_alert_process.stdout != '0'
+
+    - name: 等待【Dolphin】的【Alert】停止
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.alert.AlertServer | wc -l
+      register: check_alert_stopped
+      until: check_alert_stopped.stdout == "0"
+      retries: 10
+      delay: 3
+      when:
+        - inventory_hostname in groups['dolphin-alert']
+        - dolphin_alert_process.stdout != '0'
+
+    - name: 启动【Dolphin】的【Alert】进程
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      shell: |
+        sudo su - {{ DOLPHIN_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/dolphin.sh
+          cd {{ BASE }}/softs/dolphin/bin
+          {{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh start alert-server
+        '
+      when:
+        - inventory_hostname in groups['dolphin-alert']
+        - dolphin_alert_process.stdout == '0' or check_alert_stopped.stdout == "0"
+
+    - name: 检查【Dolphin】的【Api】进程
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.api.ApiApplicationServer | wc -l
+      register: dolphin_api_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['dolphin-api']
+
+    - name: 停止【Dolphin】的【Api】进程
+      become: yes
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      ansible.builtin.shell: "{{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh stop api-server"
+      args:
+        chdir: "{{ BASE }}/softs/dolphin/bin"
+      when:
+        - inventory_hostname in groups['dolphin-api']
+        - dolphin_api_process.stdout != '0'
+
+    - name: 等待【Dolphin】的【Api】停止
+      become: yes
+      ansible.builtin.shell: ps aux | grep -v grep | grep org.apache.dolphinscheduler.api.ApiApplicationServer | wc -l
+      register: check_api_stopped
+      until: check_api_stopped.stdout == "0"
+      retries: 10
+      delay: 3
+      when:
+        - inventory_hostname in groups['dolphin-api']
+        - dolphin_api_process.stdout != '0'
+
+    - name: 启动【Dolphin】的【Api】进程
+      environment:
+        JAVA_HOME: "{{ BASE }}/softs/{{ JAVA_DIR }}"
+        DOLPHINSCHEDULER_HOME: "{{ BASE }}/softs/dolphin"
+        DOLPHINSCHEDULER_LOG_DIR: "{{ BASE }}/logs/dolphin"
+      shell: |
+        sudo su - {{ DOLPHIN_SYSTEM_USER }} bash -c '
+          source /etc/profile.d/dolphin.sh
+          cd {{ BASE }}/softs/dolphin/bin
+          {{ BASE }}/softs/dolphin/bin/dolphinscheduler-daemon.sh start api-server
+        '
+      when:
+        - inventory_hostname in groups['dolphin-api']
+        - dolphin_api_process.stdout == '0' or check_api_stopped.stdout == "0"

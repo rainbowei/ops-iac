@@ -1,0 +1,37 @@
+---
+- name: 复制【KAFKA】到【/tmp】目录
+  copy:
+    src: "{{ KAFKA_TAR }}"
+    dest: /tmp/
+    mode: '0644'
+
+- name: 解压【KAFKA】安装包
+  unarchive:
+    src: "/tmp/{{ KAFKA_TAR }}"
+    dest: "{{ BASE }}/softs/"
+    remote_src: yes
+    creates: "{{ BASE }}/softs/{{ KAFKA_DIR }}"  # 修改为解压后实际目录
+
+- name: 设置【KAFKA】属主
+  file:
+    path: "{{ BASE }}/softs/{{ KAFKA_DIR }}"
+    state: directory
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+    recurse: yes
+
+- name: 创建【KAFKA】软链接
+  file:
+    src: "{{ BASE }}/softs/{{ KAFKA_DIR }}"
+    dest: "{{ BASE }}/softs/kafka"
+    state: link
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+
+- name: 复制【KAFKA】环境变量配置
+  template:
+    src: kafka.j2.sh
+    dest: /etc/profile.d/kafka.sh
+    owner: "{{ KAFKA_SYSTEM_USER }}"
+    group: "{{ KAFKA_SYSTEM_GROUP }}"
+    mode: '0644'

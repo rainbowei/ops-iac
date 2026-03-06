@@ -1,0 +1,59 @@
+---
+- name: 停止【HBASE】集群
+  hosts: hbase
+  vars_files:
+    - "../../environments/{{ lookup('env', 'TARGET_ENV') }}/vars/hbase.yml"
+    - "../../environments/all.yml"
+  become: yes
+  tasks:
+    - name: 检查【HBase】的【RegionServer】进程
+      shell: |
+        sudo su - {{ HBASE_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep org.apache.hadoop.hbase.regionserver.HRegionServer | wc -l
+        '
+      register: hbase_rs_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['hbase-regionserver']
+
+    - name: 停止【HBase】的【RegionServer】服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+        HADOOP_HOME: /opt/softs/hadoop
+        HADOOP_CONF_DIR: /opt/softs/hadoop/etc/hadoop
+        HBASE_LOG_DIR: /opt/logs/hbase
+      shell: |
+        sudo su - {{ HBASE_SYSTEM_USER }} bash -c '
+          /opt/softs/hbase/bin/hbase-daemon.sh stop regionserver
+        '
+      args:
+        chdir: "/opt/softs/hbase/bin"
+      when:
+        - inventory_hostname in groups['hbase-regionserver']
+        - hbase_rs_process.stdout != '0'
+
+    - name: 检查【HBase】的【Master】进程
+      shell: |
+        sudo su - {{ HBASE_SYSTEM_USER }} bash -c '
+          ps aux | grep -v grep | grep org.apache.hadoop.hbase.master.HMaster | wc -l
+        '
+      register: hbase_master_process
+      ignore_errors: yes
+      when:
+        - inventory_hostname in groups['hbase-master']
+
+    - name: 停止【HBase】的【Master】服务
+      environment:
+        JAVA_HOME: /opt/softs/java
+        HADOOP_HOME: /opt/softs/hadoop
+        HADOOP_CONF_DIR: /opt/softs/hadoop/etc/hadoop
+        HBASE_LOG_DIR: /opt/logs/hbase
+      shell: |
+        sudo su - {{ HBASE_SYSTEM_USER }} bash -c '
+          /opt/softs/hbase/bin/hbase-daemon.sh stop master
+        '
+      args:
+        chdir: "/opt/softs/hbase/bin"
+      when:
+        - inventory_hostname in groups['hbase-master']
+        - hbase_master_process.stdout != '0'

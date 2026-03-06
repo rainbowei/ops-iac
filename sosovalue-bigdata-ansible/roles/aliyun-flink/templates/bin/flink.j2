@@ -1,0 +1,16 @@
+#!/bin/bash
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+FLINK_SUBMIT="$SCRIPT_DIR/flink_submit.py"
+
+# 检查文件是否存在
+if [ ! -f "$FLINK_SUBMIT" ]; then
+    echo "Error: flink_submit.py not found at $FLINK_SUBMIT"
+    exit 1
+fi
+
+# 转发所有参数
+python3 "$FLINK_SUBMIT" "$@"
